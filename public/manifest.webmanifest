@@ -1,0 +1,34 @@
+{
+  "id": "/",
+  "name": "کتێبخانەی مام — سەکۆی نووسینی ئەکادیمی",
+  "short_name": "کتێبخانەی مام",
+  "description": "سەکۆی باڵای نووسینی کتێب، ماستەرنامە، دکتۆرانامە و توێژینەوەی زانستی بە زمانی کوردی.",
+  "dir": "rtl",
+  "lang": "ckb",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#020617",
+  "background_color": "#020617",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

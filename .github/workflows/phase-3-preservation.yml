@@ -1,0 +1,20 @@
+name: Phase 3 Preservation Gate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  preservation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/phase-3-preservation-gate.mjs
+      - run: node scripts/verify-file-line-limits.mjs
+      - run: node scripts/anti-hallucination-audit.mjs
+      - run: node scripts/release-readiness-check.mjs

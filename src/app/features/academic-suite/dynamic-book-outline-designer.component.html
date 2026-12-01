@@ -1,0 +1,164 @@
+<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4 font-sans text-right" dir="rtl">
+  <div class="flex items-center justify-between pb-3 border-b border-slate-800 flex-wrap gap-2">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 via-indigo-600 to-violet-700 flex items-center justify-center text-white shadow-md">
+        <mat-icon class="!text-xl !w-5 !h-5">account_tree</mat-icon>
+      </div>
+      <div>
+        <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+          <span>دیزاینەری داینامیکیی پێڕست و پەیکەری تێز (Thesis Outline Designer)</span>
+          <span class="text-[10px] bg-purple-950 text-purple-300 border border-purple-800 px-2 py-0.5 rounded font-mono">
+            Gemini Structured Schema
+          </span>
+        </h3>
+        <p class="text-xs text-slate-400">
+          داڕشتنی پەیکەری ئەکادیمی بەپێی یاسا زێڕینەکان، کالیبراسیۆنی ٤ ئاستەکە، و بۆریی نووسینی پێکەوەبەستراو
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 flex-wrap">
+      <button type="button" (click)="activeDesignMode.set('profiles')"
+        [class.bg-purple-600]="activeDesignMode() === 'profiles'"
+        [class.text-white]="activeDesignMode() === 'profiles'"
+        [class.text-slate-300]="activeDesignMode() !== 'profiles'"
+        class="px-3 py-1 text-xs rounded-lg transition cursor-pointer flex items-center gap-1.5 font-bold">
+        <mat-icon class="!text-xs !w-3.5 !h-3.5">verified_user</mat-icon>
+        <span>کالیبراسیۆنی ٤ ئاستەکە (Level Profiles)</span>
+      </button>
+      <button type="button" (click)="activeDesignMode.set('blueprint')"
+        [class.bg-purple-600]="activeDesignMode() === 'blueprint'"
+        [class.text-white]="activeDesignMode() === 'blueprint'"
+        [class.text-slate-300]="activeDesignMode() !== 'blueprint'"
+        class="px-3 py-1 text-xs rounded-lg transition cursor-pointer flex items-center gap-1.5 font-bold">
+        <mat-icon class="!text-xs !w-3.5 !h-3.5">architecture</mat-icon>
+        <span>نەخشەی ئەندازیاری (Blueprint Agent)</span>
+      </button>
+      <button type="button" (click)="activeDesignMode.set('master')"
+        [class.bg-purple-600]="activeDesignMode() === 'master'"
+        [class.text-white]="activeDesignMode() === 'master'"
+        [class.text-slate-300]="activeDesignMode() !== 'master'"
+        class="px-3 py-1 text-xs rounded-lg transition cursor-pointer flex items-center gap-1.5 font-bold">
+        <mat-icon class="!text-xs !w-3.5 !h-3.5">auto_awesome_motion</mat-icon>
+        <span>بەڕێوەبەری گشتی (Master Orchestrator)</span>
+      </button>
+      <button type="button" (click)="activeDesignMode.set('gemini')"
+        [class.bg-purple-600]="activeDesignMode() === 'gemini'"
+        [class.text-white]="activeDesignMode() === 'gemini'"
+        [class.text-slate-300]="activeDesignMode() !== 'gemini'"
+        class="px-3 py-1 text-xs rounded-lg transition cursor-pointer flex items-center gap-1.5 font-bold">
+        <mat-icon class="!text-xs !w-3.5 !h-3.5">auto_awesome</mat-icon>
+        <span>پەیکەری ستاندارد (Gemini)</span>
+      </button>
+      <button type="button" (click)="activeDesignMode.set('density')"
+        [class.bg-purple-600]="activeDesignMode() === 'density'"
+        [class.text-white]="activeDesignMode() === 'density'"
+        [class.text-slate-300]="activeDesignMode() !== 'density'"
+        class="px-3 py-1 text-xs rounded-lg transition cursor-pointer flex items-center gap-1.5 font-bold">
+        <mat-icon class="!text-xs !w-3.5 !h-3.5">tune</mat-icon>
+        <span>ئەندازە و چڕی (Density)</span>
+      </button>
+      <button type="button" (click)="activeDesignMode.set('pipeline')"
+        [class.bg-purple-600]="activeDesignMode() === 'pipeline'"
+        [class.text-white]="activeDesignMode() === 'pipeline'"
+        [class.text-slate-300]="activeDesignMode() !== 'pipeline'"
+        class="px-3 py-1 text-xs rounded-lg transition cursor-pointer flex items-center gap-1.5 font-bold">
+        <mat-icon class="!text-xs !w-3.5 !h-3.5">auto_stories</mat-icon>
+        <span>بۆریی نووسین (Multi-Pass)</span>
+      </button>
+    </div>
+  </div>
+
+  @if (activeDesignMode() === 'profiles') {
+    <app-outline-profiles-panel
+      [academicLevelsList]="academicLevelsList"
+      [levelProfiles]="levelProfiles"
+      [selectedProfileLevel]="selectedProfileLevel()"
+      [currentLevelProfile]="currentLevelProfile()"
+      [sampleAdaptiveCitationsResult]="sampleAdaptiveCitationsResult()"
+      [showStylesheet]="showStylesheet()"
+      [currentStylesheet]="currentStylesheet()"
+      (selectProfile)="applyCalibrationProfile($event)"
+      (toggleStylesheet)="showStylesheet.set(!showStylesheet())"
+      (copyStylesheet)="copyStylesheet()" />
+  }
+
+  @if (activeDesignMode() === 'blueprint') {
+    <app-outline-blueprint-panel
+      [academicLevelsList]="academicLevelsList"
+      [levelProfiles]="levelProfiles"
+      [selectedProfileLevel]="selectedProfileLevel()"
+      [thesisTitle]="thesisTitle()"
+      [isBlueprintGenerating]="isBlueprintGenerating()"
+      [generatedBlueprint]="generatedBlueprint()"
+      [activeBlueprintTab]="activeBlueprintTab()"
+      (selectProfile)="applyCalibrationProfile($event)"
+      (thesisTitleChange)="thesisTitle.set($event)"
+      (generateBlueprint)="generateBlueprint()"
+      (tabChange)="activeBlueprintTab.set($event)"
+      (applyBlueprint)="applyBlueprintToManuscript()" />
+  }
+
+  @if (activeDesignMode() === 'master') {
+    <app-outline-master-panel
+      [academicLevelsList]="academicLevelsList"
+      [levelProfiles]="levelProfiles"
+      [selectedProfileLevel]="selectedProfileLevel()"
+      [thesisTitle]="thesisTitle()"
+      [isMasterOrchestrating]="isMasterOrchestrating()"
+      [masterProgress]="masterProgress()"
+      [masterResult]="masterResult()"
+      [activeMasterTab]="activeMasterTab()"
+      (selectProfile)="applyCalibrationProfile($event)"
+      (thesisTitleChange)="thesisTitle.set($event)"
+      (runMaster)="runMasterOrchestrator()"
+      (applyMaster)="applyMasterResultToManuscript()"
+      (copyFullWork)="copyFullWorkMarkdown()"
+      (tabChange)="activeMasterTab.set($event)" />
+  }
+
+  @if (activeDesignMode() === 'gemini') {
+    <app-outline-gemini-panel
+      [thesisTitle]="thesisTitle()"
+      [selectedProfileLevel]="selectedProfileLevel()"
+      [academicDiscipline]="academicDiscipline()"
+      [targetWords]="targetWords()"
+      [researchQuestions]="researchQuestions()"
+      [newQuestionInput]="newQuestionInput()"
+      [isGenerating]="structuredOutlineService.isGenerating()"
+      [lastGeneratedOutline]="structuredOutlineService.lastGeneratedOutline()"
+      (thesisTitleChange)="thesisTitle.set($event)"
+      (levelChange)="setAcademicLevel($event)"
+      (disciplineChange)="academicDiscipline.set($event)"
+      (targetWordsChange)="targetWords.set($event)"
+      (newQuestionInputChange)="newQuestionInput.set($event)"
+      (addQuestion)="addResearchQuestion()"
+      (removeQuestion)="removeResearchQuestion($event)"
+      (generateOutline)="generateGeminiOutline()"
+      (applyOutline)="applyGeminiOutline()" />
+  }
+
+  @if (activeDesignMode() === 'density') {
+    <app-outline-density-panel
+      [targetPages]="targetPages()"
+      [wordsPerPage]="wordsPerPage()"
+      [subtopicsPerChapter]="subtopicsPerChapter()"
+      [totalWordsBudget]="totalWordsBudget()"
+      [majorChaptersCount]="majorChaptersCount()"
+      [totalSubstantiveUnits]="totalSubstantiveUnits()"
+      [wordsPerSubsection]="wordsPerSubsection()"
+      [evaluation]="evaluation()"
+      (applyPreset)="applyPreset($event)"
+      (targetPagesChange)="targetPages.set($event)"
+      (wordsPerPageChange)="wordsPerPage.set($event)"
+      (subtopicsPerChapterChange)="subtopicsPerChapter.set($event)"
+      (applyDesignedOutline)="applyDesignedOutline()" />
+  }
+
+  @if (activeDesignMode() === 'pipeline') {
+    <app-outline-pipeline-panel
+      [isPipelineRunning]="isPipelineRunning()"
+      [pipelineResult]="pipelineResult()"
+      (runPipeline)="runPipeline()" />
+  }
+</div>

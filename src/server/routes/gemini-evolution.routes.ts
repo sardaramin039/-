@@ -1,0 +1,285 @@
+import { Router } from 'express';
+import { getAutoEvolutionEngine, AdvancedGenerationOptions } from '../services/GeminiAutoEvolutionEngine';
+import { GeminiCoreEngine } from '../../lib/gemini/CoreEngine';
+import { buildLevelCalibratedBlueprint } from '../../lib/gemini/BlueprintAgent';
+import { writeCalibratedSubSection, generateCalibratedConclusion } from '../../lib/gemini/WriterAgent';
+import { AdaptiveCitationManager } from '../../lib/gemini/CitationManager';
+import { getGeminiClient } from '../services/gemini.service';
+import { apiConfigService } from '../services/api-config.service';
+import {
+  getWritingFailure,
+  getResponseText,
+  registerGeminiEvolutionMultimodalRoutes
+} from './gemini-evolution-multimodal.routes';
+
+export function createGeminiEvolutionRouter(): Router {
+  const router = Router();
+
+  router.get('/key-status', (_req, res) => {
+    const keyCount = apiConfigService.getApiKeys().length;
+    res.json({ success: true, configured: keyCount > 0, keyCount });
+  });
+
+  router.get('/models', async (_req, res) => {
+    try {
+      let models: { pro: string; flash: string };
+      try {
+        const coreEngine = GeminiCoreEngine.getInstance();
+        models = await coreEngine.getOptimalModels();
+      } catch {
+        const engine = getAutoEvolutionEngine();
+        models = await engine.discoverLatestModels();
+      }
+      res.json({ success: true, models });
+    } catch (err: any) {
+      console.warn('Error discovering latest models:', err);
+      res.status(500).json({ success: false, error: err?.message || 'Error discovering models' });
+    }
+  });
+
+  router.post('/blueprint', async (req, res) => {
+    try {
+      const { title, level = 'master', discipline = '', targetChapters, targetWordCount, academicControls } = req.body;
+      if (!title) {
+        res.status(400).json({ success: false, error: 'Title (ناونیشان) پێویستە.' });
+        return;
+      }
+      const blueprint = await buildLevelCalibratedBlueprint(title, level, discipline, targetChapters, targetWordCount, academicControls);
+      res.json({ success: true, blueprint });
+    } catch (err: any) {
+      console.error('Error generating blueprint:', err);
+      res.status(500).json({ success: false, error: err?.message || 'Error generating blueprint' });
+    }
+  });
+
+  router.post('/write-subsection', async (req, res) => {
+    try {
+      const {
+        thesisTitle, level = 'master', discipline, centralThesisThread, lockedTerminology,
+        chapterTitle, chapterObjective, chapterOpeningBridge, isFirstSubSectionOfChapter,
+        isLastSubSectionOfChapter, chapterClosingSynthesisGoal, sectionTitle,
+        axisCentralArgument, axisIntroBridge, isFirstSubSectionOfAxis, subSection,
+        previousClosingParagraph = '', cumulativeChapterMemory, nextSubSectionTitle,
+        verifiedLibrarySourcesText, cachedContentName, academicControls, citationStyle, initialFootnoteNumber = 0
+      } = req.body;
+
+      if (!thesisTitle || !subSection) {
+        res.status(400).json({ success: false, error: 'thesisTitle and subSection are required.' });
+        return;
+      }
+
+      const citationManager = new AdaptiveCitationManager(level, citationStyle, Number(initialFootnoteNumber) || 0);
+      const result = await writeCalibratedSubSection({
+        thesisTitle, level, discipline, centralThesisThread, lockedTerminology,
+        chapterTitle: chapterTitle || '', chapterObjective, chapterOpeningBridge,
+        isFirstSubSectionOfChapter, isLastSubSectionOfChapter, chapterClosingSynthesisGoal,
+        sectionTitle: sectionTitle || '', axisCentralArgument, axisIntroBridge,
+        isFirstSubSectionOfAxis, subSection, previousClosingParagraph, cumulativeChapterMemory,
+        nextSubSectionTitle, verifiedLibrarySourcesText, cachedContentName,
+        academicControls, citationStyle, citationManager
+      });
+      if (!result.fullSubSectionMarkdown.trim()) {
+        throw new Error('Gemini بەتاڵ وەڵامی دایەوە؛ تکایە کلیلی سێرڤەر و دۆخی Gemini بپشکنە.');
+      }
+
+      const bibliography = citationManager.buildBibliographySection();
+      const text = result.fullSubSectionMarkdown;
+      res.json({ success: true, result, bibliography, text, content: text, delta: text });
+    } catch (err: unknown) {
+      const failure = getWritingFailure(err);
+      console.error(`[Gemini write-subsection] ${failure.code} (${failure.status})`);
+      res.status(failure.status).json({ success: false, code: failure.code, error: failure.message });
+    }
+  });
+
+  router.post('/stream-subsection', async (req, res) => {
+    try {
+      const {
+        thesisTitle, level = 'master', discipline, centralThesisThread, lockedTerminology,
+        chapterTitle, chapterObjective, chapterOpeningBridge, isFirstSubSectionOfChapter,
+        isLastSubSectionOfChapter, chapterClosingSynthesisGoal, sectionTitle,
+        axisCentralArgument, axisIntroBridge, isFirstSubSectionOfAxis, subSection,
+        previousClosingParagraph = '', cumulativeChapterMemory, nextSubSectionTitle,
+        verifiedLibrarySourcesText, cachedContentName, academicControls, citationStyle, initialFootnoteNumber = 0
+      } = req.body;
+
+      if (!thesisTitle || !subSection) {
+        res.status(400).json({ success: false, error: 'thesisTitle and subSection are required.' });
+        return;
+      }
+
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders();
+      const sendEvent = (event: unknown): void => {
+        if (!res.destroyed && !res.writableEnded) {
+          res.write(`data: ${JSON.stringify(event)}\n\n`);
+        }
+      };
+
+      sendEvent({ status: 'started', message: 'دەستکرا بە نووسینی لقی ئەکادیمی...' });
+
+      const citationManager = new AdaptiveCitationManager(level, citationStyle, Number(initialFootnoteNumber) || 0);
+      const result = await writeCalibratedSubSection({
+        thesisTitle, level, discipline, centralThesisThread, lockedTerminology,
+        chapterTitle: chapterTitle || '', chapterObjective, chapterOpeningBridge,
+        isFirstSubSectionOfChapter, isLastSubSectionOfChapter, chapterClosingSynthesisGoal,
+        sectionTitle: sectionTitle || '', axisCentralArgument, axisIntroBridge,
+        isFirstSubSectionOfAxis, subSection, previousClosingParagraph, cumulativeChapterMemory,
+        nextSubSectionTitle, verifiedLibrarySourcesText, cachedContentName,
+        academicControls, citationStyle, citationManager,
+        onLiveProgress: (liveMarkdown, liveWordCount, statusStep) => {
+          sendEvent({ status: 'chunk', markdown: liveMarkdown, wordCount: liveWordCount, step: statusStep });
+        }
+      });
+      if (!result.fullSubSectionMarkdown.trim()) {
+        throw new Error('Gemini بەتاڵ وەڵامی دایەوە؛ تکایە کلیلی سێرڤەر و دۆخی Gemini بپشکنە.');
+      }
+
+      const bibliography = citationManager.buildBibliographySection();
+      const text = result.fullSubSectionMarkdown;
+      sendEvent({ status: 'completed', success: true, result, bibliography, text, content: text, delta: text });
+      if (!res.destroyed && !res.writableEnded) {
+        res.write('data: [DONE]\n\n');
+        res.end();
+      }
+    } catch (err: unknown) {
+      const failure = getWritingFailure(err);
+      console.error(`[Gemini stream-subsection] ${failure.code} (${failure.status})`);
+      if (!res.headersSent) {
+        res.status(failure.status).json({ success: false, code: failure.code, error: failure.message });
+      } else if (!res.destroyed && !res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ status: 'error', code: failure.code, error: failure.message })}\n\n`);
+        res.write(`data: ${JSON.stringify({ status: 'failed', code: failure.code })}\n\n`);
+        res.end();
+      }
+    }
+  });
+
+  router.post('/conclusion', async (req, res) => {
+    try {
+      const { title, level = 'master', allFindings = [], discipline = '' } = req.body;
+      if (!title) {
+        res.status(400).json({ success: false, error: 'Title is required.' });
+        return;
+      }
+      const text = await generateCalibratedConclusion(title, level, allFindings, discipline);
+      res.json({ success: true, text });
+    } catch (err: any) {
+      console.error('Error generating conclusion:', err);
+      res.status(500).json({ success: false, error: err?.message || 'Error generating conclusion' });
+    }
+  });
+
+  router.post('/smart-generate', async (req, res) => {
+    try {
+      const {
+        taskType = 'deep_academic_reasoning', systemInstruction, prompt, responseSchema,
+        enableThinking = true, thinkingBudgetTokens = 8192, maxOutputTokens = 8192,
+        enableGoogleSearchGrounding = false, cachedContextName, temperature, model
+      } = req.body as AdvancedGenerationOptions;
+
+      if (!prompt) {
+        res.status(400).json({ success: false, error: 'دەقی داواکراو (prompt) پێویستە.' });
+        return;
+      }
+
+      try {
+        const coreEngine = GeminiCoreEngine.getInstance();
+        const mode = enableGoogleSearchGrounding || (taskType as string) === 'grounded_fact_checking'
+          ? 'search_grounded'
+          : (taskType as string) === 'fast_formatting' || (taskType as string) === 'fast_critic'
+          ? 'fast_critic'
+          : 'deep_thinking';
+
+        const result = await coreEngine.generate({
+          mode, systemInstruction: systemInstruction || '', prompt, responseSchema,
+          temperature, thinkingBudget: thinkingBudgetTokens, maxOutputTokens, model
+        });
+
+        const text = getResponseText(result);
+        if (!text.trim()) throw new Error('Gemini بەتاڵ وەڵامی دایەوە؛ هیچ دەقێک وەرنەگیرا.');
+        res.json({ success: true, result, text, content: text, delta: text });
+        return;
+      } catch {
+        console.warn('GeminiCoreEngine failed; trying the configured server-side Gemini client pool.');
+        const engine = getAutoEvolutionEngine();
+        const result = await engine.executeSmartGeneration({
+          taskType, systemInstruction: systemInstruction || '', prompt, responseSchema,
+          enableThinking, thinkingBudgetTokens, enableGoogleSearchGrounding,
+          cachedContextName, temperature, maxOutputTokens, model
+        });
+        const text = getResponseText(result);
+        if (!text.trim()) throw new Error('Gemini بەتاڵ وەڵامی دایەوە؛ هیچ دەقێک وەرنەگیرا.');
+        res.json({ success: true, result, text, content: text, delta: text });
+      }
+    } catch (err: any) {
+      const failure = getWritingFailure(err);
+      console.error(`[Gemini smart-generate] ${failure.code} (${failure.status})`);
+      res.status(failure.status).json({ success: false, code: failure.code, error: failure.message });
+    }
+  });
+
+  router.post('/context-cache', async (req, res) => {
+    try {
+      const { cacheTitle, systemInstruction, largeReferenceTexts, ttlSeconds = 3600 } = req.body;
+      if (!cacheTitle || !Array.isArray(largeReferenceTexts) || largeReferenceTexts.length === 0) {
+        res.status(400).json({ success: false, error: 'ناونیشانی کاش و دەقی سەرچاوەکان پێویستن.' });
+        return;
+      }
+
+      const engine = getAutoEvolutionEngine();
+      const cacheName = await engine.createAcademicContextCache(
+        cacheTitle, systemInstruction || '', largeReferenceTexts, ttlSeconds
+      );
+
+      res.json({ success: true, cacheName });
+    } catch (err: any) {
+      console.error('Context cache creation error:', err);
+      res.status(500).json({ success: false, error: err?.message || 'Error creating context cache' });
+    }
+  });
+
+  router.post('/stream', async (req, res) => {
+    try {
+      const { prompt, systemInstruction = '', model = 'gemini-3.8-flash' } = req.body;
+      if (!prompt) {
+        res.status(400).json({ success: false, error: 'دەقی داواکراو پێویستە.' });
+        return;
+      }
+
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+
+      const ai = getGeminiClient();
+      const responseStream = await ai.models.generateContentStream({
+        model,
+        contents: prompt,
+        config: systemInstruction ? { systemInstruction } : undefined
+      });
+
+      for await (const chunk of responseStream) {
+        if (chunk.text) {
+          res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
+        }
+      }
+
+      res.write('data: [DONE]\n\n');
+      res.end();
+    } catch (err: any) {
+      console.error('Gemini stream error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ success: false, error: err?.message || 'Streaming failed' });
+      } else {
+        res.write(`data: ${JSON.stringify({ error: err?.message || 'Streaming failed' })}\n\n`);
+        res.end();
+      }
+    }
+  });
+
+  registerGeminiEvolutionMultimodalRoutes(router);
+
+  return router;
+}

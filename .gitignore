@@ -1,0 +1,49 @@
+# Environment variables
+.env*
+!.env.example
+
+# Compiled output and caches
+node_modules/
+dist/
+.angular/
+.vite/
+coverage/
+/tmp
+/out-tsc
+/bazel-out
+
+# Logs
+*.log
+npm-debug.log
+yarn-error.log
+
+# System files
+.DS_Store
+Thumbs.db
+
+# TypeScript generated build metadata
+*.tsbuildinfo
+
+# E2E artifacts
+playwright-report/
+test-results/
+blob-report/
+
+# Non-npm package manager locks
+*.lock
+*.lockb
+!package-lock.json
+
+# Temporary archives
+*.tgz
+
+# Mam Library Security
+.env.*
+*.cjs
+fix.js
+doctor.js
+*-backup.json
+
+*.txt
+public/local-keys.js
+GOLDEN_BACKUP_APP/

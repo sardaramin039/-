@@ -1,0 +1,204 @@
+@if (mode() === 'mam-preview') {
+  <main class="preview-screen" dir="rtl">
+    <div class="preview-shade"></div>
+    <div class="preview-actions">
+      <button type="button" class="preview-icon" (click)="openSettings()" aria-label="سێتینگ">
+        <mat-icon>settings</mat-icon><span>سێتینگ</span>
+      </button>
+      <button type="button" class="preview-icon" (click)="modeChange.emit('mam-window1')" aria-label="نوسین">
+        <mat-icon>edit_note</mat-icon><span>نوسین</span>
+      </button>
+    </div>
+    <h1>کتێبخانەی مام</h1>
+    <p>شوێنێک بۆ بیرکردنەوە، ڕێکخستن و نووسینی کتێب و توێژینەوە</p>
+    @if (settingsOpen()) {
+      <div class="modal-shade" (click)="settingsOpen.set(false)">
+        <section class="settings-modal" (click)="$event.stopPropagation()">
+          <button type="button" class="close-button" (click)="settingsOpen.set(false)" aria-label="داخستن"><mat-icon>close</mat-icon></button>
+          <h2>سێتینگ</h2>
+          <label>کلیلەکانی Gemini API</label>
+          <p class="server-key-status" [class.server-key-missing]="serverKeyStatus() === 'missing'">{{ serverKeyMessage() }}</p>
+          <label>مۆدێل</label>
+          <select [value]="gemini.preferredModel()" (change)="gemini.setPreferredModel(valueOf($event))">
+            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+          </select>
+          <label class="theme-row"><input type="checkbox" [checked]="host().academicDarkMode()" (change)="toggleTheme($event)"> شێوازی تاریک</label>
+          <button type="button" class="primary-button" (click)="settingsOpen.set(false)">تەواو</button>
+        </section>
+      </div>
+    }
+  </main>
+} @else {
+  <main class="book-app" dir="rtl">
+    <header class="book-header">
+      <button type="button" class="header-button" (click)="modeChange.emit('mam-preview')"><mat-icon>arrow_forward</mat-icon><span>کتێبخانەی مام</span></button>
+      <strong>{{ mode() === 'mam-window1' ? 'پەنجەرەی یەکەم: ڕێکخستنی پڕۆژە' : 'پەنجەرەی دووەم: زنجیرەی بەشەکان' }}</strong>
+      <button type="button" class="header-button" (click)="openSettings()"><mat-icon>settings</mat-icon><span>سێتینگ</span></button>
+    </header>
+
+    @if (mode() === 'mam-window1') {
+      <section class="window-one">
+        <form [formGroup]="host().refineForm" (submit)="$event.preventDefault(); createParts()">
+          <div class="form-grid">
+            <label class="wide">ناونیشان
+              <input formControlName="title" type="text" placeholder="ناونیشانی کتێب یان توێژینەوە" required>
+            </label>
+            <label>بابەت
+              <select formControlName="discipline">
+                <option value="religion">ئاینی</option><option value="politics">سیاسی</option><option value="sociology">کۆمەڵایەتی</option>
+                <option value="economics">ئابووری</option><option value="science_tech_internet">زانستی</option><option value="history">مێژوو</option>
+                <option value="geography">جوگرافیا</option><option value="literature_arts">ئەدەبی</option><option value="grammar">ڕێزمان</option>
+                <option value="linguistics_grammar">زمانەوانی</option><option value="law">یاسا</option><option value="health_medicine">پزیشکی</option>
+                <option value="travelogue">سەفەرنامە</option><option value="general_academic">هتد</option>
+              </select>
+            </label>
+            <label>جۆری نوسین
+              <select formControlName="writingType">
+                <option value="essay">داڕشتن</option><option value="report">ڕاپۆرت</option><option value="graduation_research">لێکۆڵینەوەی دەرچوون</option>
+                <option value="master_thesis">ماستەرنامە</option><option value="phd_dissertation">دکتۆرانامە</option><option value="book">کتێب</option>
+              </select>
+            </label>
+            <label>ئاست
+              <select formControlName="academicLevel">
+                <option value="school">قوتابخانە</option><option value="bachelor">زانکۆ</option><option value="master">ماستەر</option>
+                <option value="phd">دکتۆرا</option><option value="professor">پڕۆفیسۆر</option>
+              </select>
+            </label>
+            <label>قەبارە (لاپەڕە)
+              <input formControlName="targetPages" type="number" min="1" max="3000">
+              <small>تێبینی: ١ لاپەڕە = ٣٠٠ وشە · {{ totalWords() | number }} وشە · {{ partCount() | number }} بەشی پەیوەست</small>
+            </label>
+          </div>
+
+          <div class="settings-grid">
+            <label class="toggle-row"><input type="checkbox" formControlName="roleCritic"> ئایکۆنی ڕۆڵ (نوسەر • ڕەخنەگر • پێداچونەوە)</label>
+            <label class="toggle-row"><input type="checkbox" formControlName="dialectThesis"> ئایکۆنی دیالێکت (تێز • دژەتێز • سێنتێز)</label>
+            <label class="toggle-row"><input type="checkbox" [checked]="copyStyleOn()" (change)="copyStyleOn.set(checkedOf($event))"> ئایکۆنی کۆپی ستایل</label>
+            <label class="toggle-row"><input type="checkbox" [checked]="comparisonOn()" (change)="comparisonOn.set(checkedOf($event))"> ئایکۆنی بەراورد</label>
+            <label class="toggle-row"><input type="checkbox" formControlName="includeDedication"> بەرگی تێز</label>
+          </div>
+
+          @if (copyStyleOn()) {
+            <div class="drawer">
+              <label>نمونەی ستایل<textarea formControlName="copyStyleText" rows="4" placeholder="دەقی نموونەی شێوازی نووسین"></textarea></label>
+              <label class="file-button">هەڵبژاردنی Word/PDF<input type="file" accept=".doc,.docx,.pdf" (change)="rememberFile($event, 'style')"></label>
+              @if (styleFileName()) { <small>{{ styleFileName() }}</small> }
+            </div>
+          }
+          @if (comparisonOn()) {
+            <div class="drawer form-grid">
+              <label>فایلی یەکەم<textarea formControlName="compareFile1" rows="3"></textarea></label>
+              <label class="file-button">هەڵبژاردنی Word/PDF یەکەم<input type="file" accept=".doc,.docx,.pdf" (change)="rememberFile($event, 'one')"></label>
+              <label>فایلی دووەم<textarea formControlName="compareFile2" rows="3"></textarea></label>
+              <label class="file-button">هەڵبژاردنی Word/PDF دووەم<input type="file" accept=".doc,.docx,.pdf" (change)="rememberFile($event, 'two')"></label>
+              <label class="wide">ڕووی بەراوردکاری<input formControlName="compareAspect" type="text"></label>
+            </div>
+          }
+
+          <div class="form-grid control-grid">
+            <label>پلەی گەرمی نوسین: {{ host().refineForm.get('temperature')?.value }}
+              <input type="range" min="0.1" max="1.2" step="0.1" formControlName="temperature">
+            </label>
+            <label>تۆکێنی بیرکردنەوە: {{ host().refineForm.get('thinkingTokens')?.value | number }}
+              <input type="range" min="1024" max="24576" step="1024" formControlName="thinkingTokens">
+            </label>
+            <label>تۆکێنی نوسین: {{ host().refineForm.get('writingTokens')?.value | number }}
+              <input type="range" min="2048" max="32768" step="1024" formControlName="writingTokens">
+            </label>
+            <label>شێوازی پەراوێز
+              <select formControlName="citationStyle"><option value="chicago">پەراوێزی کوردی</option><option value="apa7">APA</option><option value="harvard">Harvard</option></select>
+            </label>
+          </div>
+          @if (host().refineForm.get('includeDedication')?.value) {
+            <div class="form-grid cover-fields">
+              <label>زانکۆ<input [value]="cover().university" (input)="updateCover('university', $event)"></label>
+              <label>توێژەر<input [value]="cover().researcher" (input)="updateCover('researcher', $event)"></label>
+              <label>سەرپەرشتیار<input [value]="cover().supervisor" (input)="updateCover('supervisor', $event)"></label>
+              <label>ساڵ<input [value]="cover().year" (input)="updateCover('year', $event)"></label>
+            </div>
+          }
+
+          <div class="restored-tools">
+            <button type="button" (click)="openTool('library')"><mat-icon>local_library</mat-icon>کتێبخانەی سەرچاوەکان</button>
+            <button type="button" (click)="openTool('suite')"><mat-icon>record_voice_over</mat-icon>لیژنەی تاوتوێ</button>
+            <button type="button" (click)="openTool('suite')"><mat-icon>translate</mat-icon>فەرهەنگ</button>
+            <button type="button" (click)="openTool('suite')"><mat-icon>fact_check</mat-icon>پشکنەری ڕەسەنایەتی</button>
+            <button type="button" (click)="toggleFormControl('customSourcesOn')"><mat-icon>lock</mat-icon>سەرچاوەی تایبەت</button>
+            <button type="button" (click)="toggleFormControl('customTOCOn')"><mat-icon>format_list_numbered</mat-icon>پێڕستی تایبەت</button>
+          </div>
+          @if (host().refineForm.get('customSourcesOn')?.value) {
+            <label class="drawer">لیستی سەرچاوە تایبەت<textarea formControlName="customSourcesText" rows="4"></textarea></label>
+          }
+          @if (host().refineForm.get('customTOCOn')?.value) {
+            <label class="drawer">پێڕستی تایبەت<textarea formControlName="customTOCText" rows="4"></textarea></label>
+          }
+
+          @if (errorMessage()) { <p class="error-message">{{ errorMessage() }}</p> }
+          <button class="primary-button send-button" type="submit"><mat-icon>send</mat-icon> ناردن بۆ پەنجەرەی دووەم</button>
+        </form>
+      </section>
+    } @else {
+      <section class="window-two">
+        <div class="parts-column">
+          @for (part of parts(); track part.number) {
+            <article class="part-card" [class.part-done]="part.status === 'complete'">
+              <span class="chain-link" aria-hidden="true">⛓</span>
+              <div class="part-content">
+                <div class="part-heading">
+                  <h2>{{ part.title }}</h2>
+                  <span class="part-status">{{ part.status === 'complete' ? 'تەواو' : part.status === 'writing' ? 'لە نووسین' : part.status === 'error' ? 'هەڵە' : 'چاوەڕوان' }}</span>
+                </div>
+                <p>{{ part.content ? excerpt(part.content) : 'ئەم بەشە دەقێکی پەیوەست لەگەڵ پوختەی بەشی پێشوو دەبێت.' }}</p>
+                <button type="button" class="eye-button" [disabled]="part.status !== 'complete'" (click)="openReader(part.number)" aria-label="بینینی بەش">
+                  <mat-icon>visibility</mat-icon><span>بینین</span>
+                </button>
+              </div>
+            </article>
+          }
+        </div>
+        <div class="bottom-actions">
+          <button type="button" (click)="reviewStructure()" [disabled]="busy()"><mat-icon>account_tree</mat-icon><span>پێداچوونەوەی پێکهاتە</span></button>
+          <button type="button" (click)="autoWrite()" [disabled]="busy()"><mat-icon>edit_note</mat-icon><span>ئۆتۆڕایت (AutoWrite)</span></button>
+          <button type="button" (click)="autoHumanize()" [disabled]="busy()"><mat-icon>face</mat-icon><span>ئۆتۆهیومانیز (AutoHumanize)</span></button>
+          @if (busy()) {
+            <button type="button" (click)="togglePause()"><mat-icon>{{ paused() ? 'play_arrow' : 'pause' }}</mat-icon><span>{{ paused() ? 'بەردەوامبوون' : 'ڕاگرتنی کاتی' }}</span></button>
+          }
+          <button type="button" (click)="exportDialogOpen.set(true)" [disabled]="busy()"><mat-icon>download</mat-icon><span>سەیڤ ئۆڵ (Save All)</span></button>
+        </div>
+        @if (statusMessage()) { <p class="status-message" aria-live="polite">{{ statusMessage() }}</p> }
+        @if (errorMessage()) { <p class="error-message" aria-live="assertive">{{ errorMessage() }}</p> }
+      </section>
+    }
+
+    @if (readerPart(); as activePart) {
+      <div class="modal-shade" (click)="readerPart.set(null)">
+        <section class="reader-modal" (click)="$event.stopPropagation()">
+          <header><h2>{{ activePart.title }}</h2><button type="button" class="close-button" (click)="readerPart.set(null)"><mat-icon>close</mat-icon></button></header>
+          <textarea [value]="activePart.content" (input)="updatePartContent(activePart.number, $event)" aria-label="دەقی بەش"></textarea>
+        </section>
+      </div>
+    }
+    @if (exportDialogOpen()) {
+      <div class="modal-shade" (click)="exportDialogOpen.set(false)">
+        <section class="settings-modal export-modal" (click)="$event.stopPropagation()">
+          <button type="button" class="close-button" (click)="exportDialogOpen.set(false)"><mat-icon>close</mat-icon></button>
+          <h2>هەناردەکردنی کتێب</h2>
+          <button type="button" class="primary-button" (click)="saveAll('docx')"><mat-icon>description</mat-icon> Word (.docx)</button>
+          <button type="button" class="primary-button" (click)="saveAll('pdf')"><mat-icon>picture_as_pdf</mat-icon> PDF (چاپ و پاشەکەوت)</button>
+        </section>
+      </div>
+    }
+    @if (settingsOpen()) {
+      <div class="modal-shade" (click)="settingsOpen.set(false)">
+        <section class="settings-modal" (click)="$event.stopPropagation()">
+          <button type="button" class="close-button" (click)="settingsOpen.set(false)"><mat-icon>close</mat-icon></button>
+          <h2>سێتینگ</h2><label>کلیلەکانی Gemini API</label>
+          <p class="server-key-status" [class.server-key-missing]="serverKeyStatus() === 'missing'">{{ serverKeyMessage() }}</p>
+          <label>مۆدێل</label><select [value]="gemini.preferredModel()" (change)="gemini.setPreferredModel(valueOf($event))"><option value="gemini-2.5-flash">gemini-2.5-flash</option><option value="gemini-2.5-pro">gemini-2.5-pro</option></select>
+          <label class="theme-row"><input type="checkbox" [checked]="host().academicDarkMode()" (change)="toggleTheme($event)"> شێوازی تاریک</label>
+        </section>
+      </div>
+    }
+  </main>
+}

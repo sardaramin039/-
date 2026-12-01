@@ -1,0 +1,485 @@
+<div class="p-5 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl space-y-5 font-sans text-right text-slate-100" dir="rtl">
+  
+  <!-- Top Title & Controls Header -->
+  <div class="flex items-center justify-between border-b border-slate-800 pb-4 flex-wrap gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 font-bold shadow-md">
+        <mat-icon class="!text-2xl">verified_user</mat-icon>
+      </div>
+      <div>
+        <h3 class="text-sm md:text-base font-bold text-slate-100 flex items-center gap-2 font-serif flex-wrap">
+          سەرچاوەی پشتڕاستکراو و سیستەمی دژە-خەیاڵی (Verified Academic Sources)
+          <span class="text-[9.5px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2.5 py-0.5 rounded-full font-mono font-bold">
+            Zero Hallucination Guaranteed
+          </span>
+        </h3>
+        <p class="text-[11px] text-slate-400 font-serif mt-0.5">
+          پشتڕاستکردنەوەی ڕاستەقینەی مێتاداتا لە Crossref و OpenAlex؛ هیچ سەرچاوە و DOI و ژمارەی لاپەڕەیەکی دەستکرد دروست ناکرێت.
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        (click)="openManualEntry()"
+        class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm">
+        <mat-icon class="!text-sm">add_circle</mat-icon>
+        <span>زیادکردنی سەرچاوەی دەستی</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="copyAuditReport()"
+        class="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+        <mat-icon class="!text-xs text-amber-400">content_copy</mat-icon>
+        <span>{{ copiedReport() ? 'کۆپی کرا!' : 'کۆپیکردنی ڕاپۆرتی Audit' }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Real-Time Metrics Badges -->
+  <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center text-xs font-serif">
+    <div class="p-2.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-0.5">
+      <span class="text-[10px] text-slate-400 block">سەرجەم سەرچاوەکان</span>
+      <span class="text-sm font-bold font-mono text-indigo-400">{{ totalSourcesCount() }}</span>
+      <span class="text-[9px] text-slate-500 block">تۆمارکراو</span>
+    </div>
+
+    <div class="p-2.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-0.5">
+      <span class="text-[10px] text-slate-400 block">پشتڕاستکراوە (Verified)</span>
+      <span class="text-sm font-bold font-mono text-emerald-400">{{ verifiedCount() }}</span>
+      <span class="text-[9px] text-slate-500 block">لە لایەن داتابەیس</span>
+    </div>
+
+    <div class="p-2.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-0.5">
+      <span class="text-[10px] text-slate-400 block">پەسەندکراو (Approved)</span>
+      <span class="text-sm font-bold font-mono text-cyan-400">{{ approvedCount() }}</span>
+      <span class="text-[9px] text-slate-500 block">شیاو بۆ Citation</span>
+    </div>
+
+    <div class="p-2.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-0.5">
+      <span class="text-[10px] text-slate-400 block">پێداچوونەوە (Review)</span>
+      <span class="text-sm font-bold font-mono text-amber-400">{{ needsReviewCount() }}</span>
+      <span class="text-[9px] text-slate-500 block">ناتەواو / دەستی</span>
+    </div>
+
+    <div class="p-2.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-0.5">
+      <span class="text-[10px] text-slate-400 block">شکستخواردوو (Failed)</span>
+      <span class="text-sm font-bold font-mono text-rose-400">{{ failedCount() }}</span>
+      <span class="text-[9px] text-slate-500 block">قەدەغە بۆ دەستنووس</span>
+    </div>
+  </div>
+
+  <!-- Live Metadata Retrieval Form (Crossref & OpenAlex) -->
+  <div class="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-3">
+    <div class="flex items-center justify-between flex-wrap gap-2">
+      <div class="flex items-center gap-2">
+        <mat-icon class="!text-sm text-indigo-400">cloud_download</mat-icon>
+        <h4 class="text-xs font-bold text-slate-200 font-serif">
+          هێنان و پشکنینی فەرمی لە Crossref و OpenAlex:
+        </h4>
+      </div>
+      <div class="flex items-center gap-1.5 text-[10.5px] font-mono">
+        <label class="text-slate-400">داتابەیس:</label>
+        <select
+          [ngModel]="selectedProvider()"
+          (ngModelChange)="selectedProvider.set($event)"
+          class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-slate-200 text-[11px] focus:outline-none">
+          <option value="auto">Auto (Crossref + OpenAlex)</option>
+          <option value="crossref">Crossref (DOI / Title)</option>
+          <option value="openalex">OpenAlex (Works)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <div class="relative flex-1 min-w-[260px]">
+        <input
+          type="text"
+          [ngModel]="lookupQuery()"
+          (ngModelChange)="lookupQuery.set($event)"
+          (keydown.enter)="executeLiveRetrieval()"
+          placeholder="بۆ نموونە: 10.1016/j.lingua.2021.103098 یان ناونیشانی توێژینەوە..."
+          class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-sans"
+        />
+      </div>
+
+      <button
+        type="button"
+        (click)="executeLiveRetrieval()"
+        [disabled]="isRetrieving() || !lookupQuery().trim()"
+        class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer shadow-md">
+        @if (isRetrieving()) {
+          <mat-icon class="!text-sm animate-spin">refresh</mat-icon>
+          <span>خەریکی پشتڕاستکردنەوەیە...</span>
+        } @else {
+          <mat-icon class="!text-sm">search_check</mat-icon>
+          <span>پشکنین و هێنانەوە</span>
+        }
+      </button>
+    </div>
+
+    @if (retrievalStatusMessage()) {
+      <div class="p-2 rounded-lg bg-indigo-950/50 border border-indigo-500/30 text-xs text-indigo-300 flex items-center gap-2">
+        <mat-icon class="!text-xs animate-spin">sync</mat-icon>
+        <span>{{ retrievalStatusMessage() }}</span>
+      </div>
+    }
+  </div>
+
+  <!-- Navigation Tabs for the Subsystems -->
+  <div class="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-800 text-xs font-serif">
+    <button
+      type="button"
+      (click)="activeTab.set('VERIFICATION')"
+      [class]="'px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ' + 
+        (activeTab() === 'VERIFICATION' ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700')">
+      <mat-icon class="!text-sm text-emerald-300">fact_check</mat-icon>
+      <span>کارتەکانی سەرچاوەی پشتڕاستکراو (Source Cards)</span>
+    </button>
+
+    <button
+      type="button"
+      (click)="activeTab.set('INTEGRITY_DASHBOARD')"
+      [class]="'px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ' + 
+        (activeTab() === 'INTEGRITY_DASHBOARD' ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700')">
+      <mat-icon class="!text-sm text-emerald-300">analytics</mat-icon>
+      <span>داشبۆردی دەستپاکی (Integrity Dashboard)</span>
+    </button>
+
+    <button
+      type="button"
+      (click)="activeTab.set('RERANKING')"
+      [class]="'px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ' + 
+        (activeTab() === 'RERANKING' ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700')">
+      <mat-icon class="!text-sm text-indigo-300">swap_vert</mat-icon>
+      <span>ڕیزبەندی بەڵگە (Reranking)</span>
+    </button>
+
+    <button
+      type="button"
+      (click)="activeTab.set('RANKING')"
+      [class]="'px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ' + 
+        (activeTab() === 'RANKING' ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700')">
+      <mat-icon class="!text-sm">leaderboard</mat-icon>
+      <span>ئاستەکان (Tiers)</span>
+    </button>
+
+    <button
+      type="button"
+      (click)="activeTab.set('DEDUPLICATION')"
+      [class]="'px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ' + 
+        (activeTab() === 'DEDUPLICATION' ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700')">
+      <mat-icon class="!text-sm">filter_alt</mat-icon>
+      <span>لادانی دووبارەبوونەوە</span>
+    </button>
+
+    <button
+      type="button"
+      (click)="activeTab.set('EVIDENCE_LINK')"
+      [class]="'px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ' + 
+        (activeTab() === 'EVIDENCE_LINK' ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700')">
+      <mat-icon class="!text-sm">link</mat-icon>
+      <span>بەستنەوەی بەڵگە</span>
+    </button>
+
+    <button
+      type="button"
+      (click)="activeTab.set('RESEARCH_GATE')"
+      [class]="'px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ' + 
+        (activeTab() === 'RESEARCH_GATE' ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700')">
+      <mat-icon class="!text-sm">gavel</mat-icon>
+      <span>دەروازەی ڕێگریی پێش نووسین</span>
+    </button>
+  </div>
+
+  <!-- TAB: MAIN SEARCHABLE SOURCE CARDS -->
+  @if (activeTab() === 'VERIFICATION') {
+    <div class="space-y-4">
+      <!-- Search & Filters Toolbar -->
+      <div class="flex items-center justify-between flex-wrap gap-2.5 p-3 bg-slate-950/60 rounded-xl border border-slate-800">
+        <!-- Search bar -->
+        <div class="flex items-center gap-2 flex-1 min-w-[220px]">
+          <mat-icon class="!text-sm text-slate-400">search</mat-icon>
+          <input
+            type="text"
+            [ngModel]="sourceVerificationService.searchQuery()"
+            (ngModelChange)="setSearchQuery($event)"
+            placeholder="گەڕان بەپێی ناونیشان، نووسەر، DOI، گۆڤار یان بانگەشە..."
+            class="w-full bg-transparent text-xs text-slate-200 placeholder-slate-500 focus:outline-none font-sans"
+          />
+        </div>
+
+        <!-- Filter pills -->
+        <div class="flex items-center gap-1 text-[11px] font-serif">
+          <button
+            type="button"
+            (click)="setStatusFilter('ALL')"
+            [class]="sourceVerificationService.statusFilter() === 'ALL' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'"
+            class="px-2.5 py-1 rounded-lg transition cursor-pointer">
+            هەموو ({{ totalSourcesCount() }})
+          </button>
+          <button
+            type="button"
+            (click)="setStatusFilter('VERIFIED')"
+            [class]="sourceVerificationService.statusFilter() === 'VERIFIED' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'"
+            class="px-2.5 py-1 rounded-lg transition cursor-pointer">
+            پشتڕاستکراوە ({{ verifiedCount() }})
+          </button>
+          <button
+            type="button"
+            (click)="setStatusFilter('NEEDS_REVIEW')"
+            [class]="sourceVerificationService.statusFilter() === 'NEEDS_REVIEW' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'"
+            class="px-2.5 py-1 rounded-lg transition cursor-pointer">
+            پێداچوونەوە ({{ needsReviewCount() }})
+          </button>
+          <button
+            type="button"
+            (click)="setStatusFilter('FAILED')"
+            [class]="sourceVerificationService.statusFilter() === 'FAILED' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'"
+            class="px-2.5 py-1 rounded-lg transition cursor-pointer">
+            شکستخواردوو ({{ failedCount() }})
+          </button>
+        </div>
+      </div>
+
+      <!-- Verified Source Cards List -->
+      <div class="space-y-3">
+        @for (src of verifiedSources(); track src.id) {
+          <div [class]="'p-4 rounded-xl border space-y-3 transition-all font-serif text-xs ' +
+            (src.status === 'VERIFIED' ? 'bg-emerald-950/20 border-emerald-800/80 shadow-sm' :
+             src.status === 'NEEDS_REVIEW' ? 'bg-amber-950/20 border-amber-800/80' : 'bg-rose-950/20 border-rose-800/80')">
+
+            <!-- Card Header: Badges & Provider -->
+            <div class="flex items-center justify-between border-b pb-2.5 border-white/10 flex-wrap gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <!-- Status Badge -->
+                @if (src.status === 'VERIFIED') {
+                  <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-bold text-[10px] border border-emerald-500/40 flex items-center gap-1">
+                    <mat-icon class="!text-xs">verified</mat-icon>
+                    <span>VERIFIED</span>
+                  </span>
+                } @else if (src.status === 'NEEDS_REVIEW') {
+                  <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono font-bold text-[10px] border border-amber-500/40 flex items-center gap-1">
+                    <mat-icon class="!text-xs">warning</mat-icon>
+                    <span>NEEDS REVIEW</span>
+                  </span>
+                } @else {
+                  <span class="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-mono font-bold text-[10px] border border-rose-500/40 flex items-center gap-1">
+                    <mat-icon class="!text-xs">cancel</mat-icon>
+                    <span>FAILED</span>
+                  </span>
+                }
+
+                <!-- User Approval Badge -->
+                @if (src.userApproved) {
+                  <span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold text-[10px] border border-cyan-500/30 flex items-center gap-1">
+                    <mat-icon class="!text-xs">thumb_up</mat-icon>
+                    <span>پەسەندکراوی بەکارهێنەر</span>
+                  </span>
+                } @else {
+                  <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-medium text-[10px] border border-slate-700">
+                    هێشتا پەسەند نەکراوە
+                  </span>
+                }
+
+                <!-- Provider Badge -->
+                <span class="text-[10px] text-indigo-300 bg-indigo-950/80 border border-indigo-800 px-2 py-0.5 rounded font-mono uppercase">
+                  {{ src.provider }}
+                </span>
+
+                <!-- Retrieval Time -->
+                <span class="text-[9.5px] text-slate-400 font-mono">
+                  🕒 {{ src.retrievalTime | date:'short' }}
+                </span>
+              </div>
+
+              <!-- Action Controls Row -->
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <!-- Approval Toggle Button -->
+                @if (src.status === 'VERIFIED') {
+                  @if (!src.userApproved) {
+                    <button
+                      type="button"
+                      (click)="onApproveSource(src.id)"
+                      class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-[10.5px] transition flex items-center gap-1 cursor-pointer shadow-sm">
+                      <mat-icon class="!text-xs">check</mat-icon>
+                      <span>پەسەندکردن</span>
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      (click)="onRevokeApproval(src.id)"
+                      class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold rounded-lg text-[10.5px] transition flex items-center gap-1 cursor-pointer">
+                      <mat-icon class="!text-xs">undo</mat-icon>
+                      <span>هەڵوەشاندنەوە</span>
+                    </button>
+
+                    <!-- Insert Citation Button (GATED to verified & approved) -->
+                    <button
+                      type="button"
+                      (click)="onInsertCitation(src, 'inline')"
+                      class="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold rounded-lg text-[10.5px] transition flex items-center gap-1 cursor-pointer shadow-sm">
+                      <mat-icon class="!text-xs">format_quote</mat-icon>
+                      <span>دانان وەک ژێدەر (Citation)</span>
+                    </button>
+                  }
+                } @else {
+                  <span class="text-[10px] text-rose-400 font-bold bg-rose-950/60 px-2 py-0.5 rounded border border-rose-900/60 flex items-center gap-1" title="تەنها سەرچاوەی VERIFIED شیاوە بۆ دانان">
+                    <mat-icon class="!text-xs">block</mat-icon>
+                    <span>Citation قەدەغەیە</span>
+                  </span>
+                }
+
+                <!-- Trace claim button -->
+                <button
+                  type="button"
+                  (click)="openClaimTrace(src.id)"
+                  class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[10px] transition flex items-center gap-1 cursor-pointer"
+                  title="بەستنەوە بە بانگەشەی زانستی">
+                  <mat-icon class="!text-xs">link</mat-icon>
+                  <span>بانگەشە</span>
+                </button>
+
+                <!-- Delete button -->
+                <button
+                  type="button"
+                  (click)="onRemoveSource(src.id)"
+                  class="p-1 hover:bg-rose-900/40 text-slate-400 hover:text-rose-400 rounded transition cursor-pointer"
+                  title="سڕینەوەی ئەم سەرچاوەیە">
+                  <mat-icon class="!text-xs">delete</mat-icon>
+                </button>
+              </div>
+            </div>
+
+            <!-- Card Body: Bibliographic Details -->
+            <div class="space-y-1">
+              <h4 class="font-bold text-slate-100 text-sm leading-snug">{{ src.title }}</h4>
+              
+              <div class="flex items-center gap-2 text-[11px] text-slate-300 flex-wrap">
+                <span><strong>نووسەر(ان):</strong> {{ src.authors.join('، ') || 'نادیار' }}</span>
+                <span>•</span>
+                <span><strong>ساڵ:</strong> {{ src.year }}</span>
+                @if (src.venue) {
+                  <span>•</span>
+                  <span class="text-indigo-300"><strong>گۆڤار / دەزگا:</strong> {{ src.venue }}</span>
+                }
+              </div>
+
+              <!-- DOI & Canonical URL Links -->
+              <div class="flex items-center gap-3 text-[10.5px] pt-1 flex-wrap">
+                @if (src.doi) {
+                  <a
+                    [href]="'https://doi.org/' + src.doi"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-indigo-400 hover:text-indigo-300 underline font-mono flex items-center gap-1">
+                    <mat-icon class="!text-xs">open_in_new</mat-icon>
+                    <span>doi:{{ src.doi }}</span>
+                  </a>
+                }
+                @if (src.url) {
+                  <a
+                    [href]="src.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-slate-400 hover:text-slate-200 underline font-mono flex items-center gap-1 truncate max-w-xs">
+                    <mat-icon class="!text-xs">link</mat-icon>
+                    <span>{{ src.url }}</span>
+                  </a>
+                }
+              </div>
+            </div>
+
+            <!-- Failure / Needs Review Banner with Request User Sources button -->
+            @if (src.status !== 'VERIFIED') {
+              <div class="p-3 rounded-lg bg-rose-950/40 border border-rose-800/60 flex items-center justify-between flex-wrap gap-2 text-xs">
+                <div class="space-y-0.5">
+                  <span class="font-bold text-rose-300 flex items-center gap-1">
+                    <mat-icon class="!text-xs">error_outline</mat-icon>
+                    هۆکاری نەسەلماندن:
+                  </span>
+                  <p class="text-[11px] text-rose-200/90 leading-relaxed">
+                    {{ src.failureReason || 'ئەم سەرچاوەیە ناتەواوە یان لە داتابەیسی دەرەکیدا بە فەرمی نەسەلمێندراوە.' }}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  (click)="openManualEntry(src.title, src.doi)"
+                  class="px-3 py-1.5 bg-rose-700 hover:bg-rose-600 text-white font-bold rounded-lg text-[10.5px] transition flex items-center gap-1 cursor-pointer">
+                  <mat-icon class="!text-xs">edit_note</mat-icon>
+                  <span>داواکردنی سەرچاوەی دەستی لە بەکارهێنەر</span>
+                </button>
+              </div>
+            }
+
+            <!-- Claim-to-Source Traceability Display -->
+            @if (src.claimText) {
+              <div class="p-2.5 bg-black/40 border border-slate-800 rounded-lg space-y-1 text-[11px]">
+                <span class="font-bold text-indigo-300 flex items-center gap-1 text-[10px]">
+                  <mat-icon class="!text-xs">hub</mat-icon>
+                  بانگەشەی ئەکادیمی بەستراوە (Academic Claim Traceability):
+                </span>
+                <p class="text-slate-200 leading-relaxed">"{{ src.claimText }}"</p>
+                @if (src.evidenceSnippet) {
+                  <p class="text-slate-400 text-[10.5px]">بەڵگە: {{ src.evidenceSnippet }}</p>
+                }
+                @if (src.pageNumber) {
+                  <span class="text-amber-400 font-mono text-[10px]">لاپەڕە: {{ src.pageNumber }}</span>
+                }
+              </div>
+            }
+          </div>
+        } @empty {
+          <div class="p-12 text-center text-slate-500 bg-slate-950/50 rounded-2xl border border-dashed border-slate-800 space-y-2">
+            <mat-icon class="!text-4xl !w-10 !h-10 text-slate-600 mx-auto">menu_book</mat-icon>
+            <h5 class="text-xs font-bold text-slate-300 font-serif">هیچ سەرچاوەیەک نەدۆزرایەوە</h5>
+            <p class="text-[11px] text-slate-400 font-serif max-w-md mx-auto">
+              تکایە لە کێڵگەی سەرەوە DOI یان ناونیشان بنووسە بۆ هێنانەوەی ڕاستەوخۆ لە Crossref و OpenAlex، یان دوگمەی 'زیادکردنی سەرچاوەی دەستی' بەکاربهێنە.
+            </p>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- TAB: INTEGRITY DASHBOARD -->
+  @if (activeTab() === 'INTEGRITY_DASHBOARD') {
+    <app-integrity-dashboard></app-integrity-dashboard>
+  }
+
+  <!-- TABS: Evidence Relevance Reranking & Source Tier Ranking -->
+  <app-source-verification-ranking-tabs
+    [activeTab]="activeTab()"
+    [rerankQuery]="rerankQuery()"
+    [rerankedResults]="rerankedResults()"
+    (rerankQueryChange)="rerankQuery.set($event)"
+    (executeRerank)="executeEvidenceRelevanceRerank()">
+  </app-source-verification-ranking-tabs>
+
+  <!-- TABS 3, 4, 5: Deduplication, Evidence Linking, Research Gate -->
+  <app-source-evidence-tabs
+    [activeTab]="activeTab()"
+    [deduplicatedSources]="deduplicatedSources()"
+    [linkedClaims]="linkedClaims()"
+    [researchGateAudit]="researchGateAudit()">
+  </app-source-evidence-tabs>
+
+  <!-- MODALS: Manual Source Entry & Claim-to-Source Traceability -->
+  <app-source-verification-modals
+    [showManualModal]="showManualSourceModal()"
+    [initialManualTitle]="manualTitle"
+    [initialManualDoi]="manualDoi"
+    [claimTraceSourceId]="claimTraceSourceId()"
+    [initialClaimText]="claimTraceText"
+    [initialClaimSnippet]="claimTraceSnippet"
+    [initialClaimPage]="claimTracePage"
+    (closeManual)="closeManualEntry()"
+    (submitManual)="onManualSourceSubmitted($event)"
+    (closeClaimTrace)="claimTraceSourceId.set(null)"
+    (saveClaimTrace)="onClaimTraceSubmitted($event)">
+  </app-source-verification-modals>
+
+</div>
