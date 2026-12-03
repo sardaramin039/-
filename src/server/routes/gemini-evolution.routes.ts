@@ -5,6 +5,7 @@ import { buildLevelCalibratedBlueprint } from '../../lib/gemini/BlueprintAgent';
 import { writeCalibratedSubSection, generateCalibratedConclusion } from '../../lib/gemini/WriterAgent';
 import { AdaptiveCitationManager } from '../../lib/gemini/CitationManager';
 import { getGeminiClient } from '../services/gemini.service';
+import { integrateDraftEvidence } from '../services/draft-evidence-integration.service';
 import { apiConfigService } from '../services/api-config.service';
 import {
   getWritingFailure,
@@ -82,9 +83,33 @@ export function createGeminiEvolutionRouter(): Router {
         throw new Error('Gemini بەتاڵ وەڵامی دایەوە؛ تکایە کلیلی سێرڤەر و دۆخی Gemini بپشکنە.');
       }
 
-      const bibliography = citationManager.buildBibliographySection();
-      const text = result.fullSubSectionMarkdown;
-      res.json({ success: true, result, bibliography, text, content: text, delta: text });
+      const evidence = await integrateDraftEvidence({
+        topic: [thesisTitle, chapterTitle, sectionTitle, subSection.title, discipline].filter(Boolean).join(' | '),
+        draftMarkdown: result.fullSubSectionMarkdown,
+        citationStyle,
+        initialFootnoteNumber: Number(initialFootnoteNumber) || 0,
+        customSourcesOnly: academicControls?.customSourcesEnabled === true,
+        customSourcesText: String(academicControls?.customSourcesList || '')
+      });
+      const integratedResult = {
+        ...result,
+        fullSubSectionMarkdown: evidence.markdown,
+        evidenceReport: evidence.report
+      };
+      const bibliography = [
+        citationManager.buildBibliographySection(),
+        evidence.bibliographyMarkdown
+      ].filter(Boolean).join('\\n\\n');
+      const text = integratedResult.fullSubSectionMarkdown;
+      res.json({
+        success: true,
+        result: integratedResult,
+        evidenceReport: evidence.report,
+        bibliography,
+        text,
+        content: text,
+        delta: text
+      });
     } catch (err: unknown) {
       const failure = getWritingFailure(err);
       console.error(`[Gemini write-subsection] ${failure.code} (${failure.status})`);
@@ -137,9 +162,35 @@ export function createGeminiEvolutionRouter(): Router {
         throw new Error('Gemini بەتاڵ وەڵامی دایەوە؛ تکایە کلیلی سێرڤەر و دۆخی Gemini بپشکنە.');
       }
 
-      const bibliography = citationManager.buildBibliographySection();
-      const text = result.fullSubSectionMarkdown;
-      sendEvent({ status: 'completed', success: true, result, bibliography, text, content: text, delta: text });
+      sendEvent({ status: 'evidence-check', message: 'دەقی نووسراو لەگەڵ سەرچاوەی OpenAlex و دەقی تەواو دەخرێتە پشکنین...' });
+      const evidence = await integrateDraftEvidence({
+        topic: [thesisTitle, chapterTitle, sectionTitle, subSection.title, discipline].filter(Boolean).join(' | '),
+        draftMarkdown: result.fullSubSectionMarkdown,
+        citationStyle,
+        initialFootnoteNumber: Number(initialFootnoteNumber) || 0,
+        customSourcesOnly: academicControls?.customSourcesEnabled === true,
+        customSourcesText: String(academicControls?.customSourcesList || '')
+      });
+      const integratedResult = {
+        ...result,
+        fullSubSectionMarkdown: evidence.markdown,
+        evidenceReport: evidence.report
+      };
+      const bibliography = [
+        citationManager.buildBibliographySection(),
+        evidence.bibliographyMarkdown
+      ].filter(Boolean).join('\\n\\n');
+      const text = integratedResult.fullSubSectionMarkdown;
+      sendEvent({
+        status: 'completed',
+        success: true,
+        result: integratedResult,
+        evidenceReport: evidence.report,
+        bibliography,
+        text,
+        content: text,
+        delta: text
+      });
       if (!res.destroyed && !res.writableEnded) {
         res.write('data: [DONE]\n\n');
         res.end();
