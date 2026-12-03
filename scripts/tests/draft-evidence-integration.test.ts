@@ -82,6 +82,7 @@ test('adds a citation only when the exact draft claim is present in server-retri
     assert.equal(result.report.exactTextMatchCoveragePercentage, 100);
     assert.equal(result.report.citations.length, 1);
     assert.ok(result.markdown.includes(`${claim} (Researcher، 2021)`));
+    assert.ok(!result.markdown.includes('{{CITE:oa_1}}'));
     assert.ok(result.bibliographyMarkdown.includes('https://doi.org/10.1000/example-study'));
   } finally {
     restore();
@@ -104,6 +105,7 @@ test('does not add a citation when the retrieved full text does not contain the 
     assert.equal(result.report.citations.length, 0);
     assert.equal(result.bibliographyMarkdown, '');
     assert.ok(!result.markdown.includes('<sup>'));
+    assert.ok(!result.markdown.includes('{{CITE:oa_1}}'));
     assert.ok(result.markdown.includes('هیچ ڕستەیەک'));
   } finally {
     restore();
