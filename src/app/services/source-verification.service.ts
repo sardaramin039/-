@@ -5,7 +5,9 @@ import {
   cleanDoiValue,
   isValidDoiString,
   fetchCrossrefVerification,
-  fetchOpenAlexVerification
+  fetchOpenAlexVerification,
+  calculateTitleSimilarity,
+  MINIMUM_TITLE_MATCH_SCORE
 } from './source-verification-providers.helper';
 
 export type SourceVerificationStatus = 'VERIFIED' | 'NEEDS_REVIEW' | 'FAILED';
@@ -23,6 +25,7 @@ export interface VerifiedAcademicSource {
   retrievalTime: string;
   status: SourceVerificationStatus;
   userApproved: boolean;
+  identityMatchScore?: number;
   failureReason?: string;
   claimText?: string;
   evidenceSnippet?: string;
@@ -167,7 +170,11 @@ export class SourceVerificationService {
       return openAlexResult;
     }
 
-    const bestResult = crossrefResult.authors.length >= openAlexResult.authors.length ? crossrefResult : openAlexResult;
+    const crossrefScore = crossrefResult.identityMatchScore ?? 0;
+    const openAlexScore = openAlexResult.identityMatchScore ?? 0;
+    const bestResult = crossrefScore === openAlexScore
+      ? (crossrefResult.authors.length >= openAlexResult.authors.length ? crossrefResult : openAlexResult)
+      : (crossrefScore > openAlexScore ? crossrefResult : openAlexResult);
     this.addOrUpdateSource(bestResult);
     return bestResult;
   }
@@ -184,24 +191,51 @@ export class SourceVerificationService {
     pageNumber?: string | number;
   }): Promise<VerifiedAcademicSource> {
     const rawDoi = input.doi?.trim();
-    if (rawDoi && this.isValidDoiFormat(rawDoi)) {
-      const verified = await this.verifySource(rawDoi);
-      if (input.claimText) verified.claimText = input.claimText;
-      if (input.evidenceSnippet) verified.evidenceSnippet = input.evidenceSnippet;
-      if (input.pageNumber) verified.pageNumber = input.pageNumber;
-      this.addOrUpdateSource(verified);
-      return verified;
+    const lookup = rawDoi && this.isValidDoiFormat(rawDoi) ? rawDoi : input.title.trim();
+    const verified = await this.verifySource(lookup);
+    const mismatches: string[] = [];
+
+    const titleScore = calculateTitleSimilarity(input.title, verified.title);
+    if (titleScore < MINIMUM_TITLE_MATCH_SCORE) {
+      mismatches.push('ناونیشانی سەرچاوەی پێشکەشکراو لەگەڵ تۆماری داتابەیسەکە ناگونجێت');
     }
 
-    const searchQuery = `${input.title} ${input.author || input.authors?.[0] || ''}`.trim();
-    const verified = await this.verifySource(searchQuery);
+    const suppliedAuthor = input.author?.trim() || input.authors?.[0]?.trim();
+    if (suppliedAuthor && verified.authors.length > 0) {
+      const familyName = (value: string): string => {
+        const beforeComma = value.split(',')[0] || value;
+        const tokens = beforeComma.normalize('NFKC').toLocaleLowerCase()
+          .replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().split(/\\s+/).filter(token => token.length > 1);
+        return tokens[tokens.length - 1] || '';
+      };
+      const expectedFamilyName = familyName(suppliedAuthor);
+      const providerFamilyNames = verified.authors.map(familyName).filter(Boolean);
+      if (!expectedFamilyName || !providerFamilyNames.includes(expectedFamilyName)) {
+        mismatches.push('ناوی نووسەری سەرچاوەی پێشکەشکراو لەگەڵ تۆماری داتابەیسەکە ناگونجێت');
+      }
+    } else if (suppliedAuthor && verified.authors.length === 0) {
+      mismatches.push('ناوی نووسەر لە تۆماری داتابەیسەکەدا پشتڕاست نەکراوەتەوە');
+    }
+
+    if (input.year !== undefined && String(input.year).trim()) {
+      const requestedYear = String(input.year).replace(/[^0-9٠-٩]/g, '');
+      const providerYear = String(verified.year).replace(/[^0-9٠-٩]/g, '');
+      if (!requestedYear || !providerYear || requestedYear !== providerYear) {
+        mismatches.push('ساڵی چاپی سەرچاوەی پێشکەشکراو لەگەڵ تۆماری داتابەیسەکە ناگونجێت');
+      }
+    }
+
     if (input.claimText) verified.claimText = input.claimText;
     if (input.evidenceSnippet) verified.evidenceSnippet = input.evidenceSnippet;
     if (input.pageNumber) verified.pageNumber = input.pageNumber;
+    verified.identityMatchScore = Math.min(verified.identityMatchScore ?? 0, titleScore);
 
-    if (verified.status === 'FAILED') {
+    if (verified.status === 'FAILED' || mismatches.length > 0) {
       verified.status = 'NEEDS_REVIEW';
-      verified.failureReason = 'ئەم سەرچاوەیە نەتوانرا لە ڕێگەی داتابەیسی دەرەکی (Crossref / OpenAlex) پشتڕاست بکرێتەوە. تکایە DOI یان لینکێکی فەرمیی بدەیتێ تا پەسەند بکرێت.';
+      verified.userApproved = false;
+      verified.failureReason = mismatches.length > 0
+        ? `ناسنامەی سەرچاوەکە لەگەڵ زانیاریی پێشکەشکراو ناگونجێت: ${mismatches.join('؛ ')}. تکایە خۆت پێداچوونەوەی بکە.`
+        : 'سەرچاوەکە لە داتابەیسی دەرەکی بە شێوەی پێویست نەدۆزرایەوە. تکایە DOI یان لینکێکی فەرمی دابین بکە.';
     }
 
     this.addOrUpdateSource(verified);
@@ -230,7 +264,7 @@ export class SourceVerificationService {
         return s;
       }
       success = true;
-      message = 'سەرچاوەکە بە سەرکەوتوویی پەسەندکرا و شیاوە بۆ بەکارهێنان لە تێزدا.';
+      message = 'زانیاریی ناسنامەی بیبلۆگرافیی سەرچاوەکە هاوتا و پەسەندکرا؛ ئەمە بەڵگەی پەیوەندیی ناوەڕۆکی سەرچاوەکە بە بانگەشەکە نییە.';
       return { ...s, userApproved: true };
     }));
 
