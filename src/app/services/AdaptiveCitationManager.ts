@@ -159,13 +159,13 @@ export class AdaptiveCitationManager {
     }
 
     // Unknown or ineligible markers remain visible as explicit verification warnings.
-    text = text.replace(/\\{\\{CITE:([^}]+)\\}\\}/g, (_marker, id: string) =>
+    text = text.replace(/\{\{CITE:([^}]+)\}\}/g, (_marker, id: string) =>
       `[پێویستی بە پشتڕاستکردنەوەی سەرچاوە: ${id.trim()}]`
     );
 
     const footnotesBlock =
       localFootnotes.length > 0
-        ? `\\n\\n---\\n**پەراوێز و سەرچاوە بەکارهاتووەکان:**\\n` + localFootnotes.join('\\n')
+        ? `\n\n---\n**پەراوێز و سەرچاوە بەکارهاتووەکان:**\n` + localFootnotes.join('\n')
         : '';
 
     // نوێکردنەوەی دەقی شیکاریکراو لە ترێکەر بۆ هەژمارکردنی Quality Score
