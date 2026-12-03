@@ -112,6 +112,32 @@ test('does not add a citation when the retrieved full text does not contain the 
   }
 });
 
+test('reports claims outside the ten-claim audit limit as not audited', async () => {
+  const claims = Array.from({ length: 11 }, (_, index) =>
+    `The controlled educational intervention improved student engagement in participating schools for outcome ${index + 1}.`
+  );
+  const restore = installEvidenceNetworkMock(
+    `Introduction. ${claims.join(' ')} Methods and results are described in the full article.`
+  );
+
+  try {
+    const result = await integrateDraftEvidence({
+      topic: 'Educational intervention and student engagement',
+      draftMarkdown: `### Evidence-based learning\\n\\n${claims.join(' ')}`,
+      citationStyle: 'apa'
+    });
+
+    assert.equal(result.report.totalClaimCount, 11);
+    assert.equal(result.report.auditedClaimCount, 10);
+    assert.equal(result.report.notAuditedClaimCount, 1);
+    assert.equal(result.report.status, 'partial');
+    assert.equal(result.report.verifiedClaimCount, 1);
+    assert.ok(result.report.message.includes('1 ڕستە'));
+  } finally {
+    restore();
+  }
+});
+
 test('respects a locked user source list and does not perform general OpenAlex discovery without a DOI', async () => {
   const previousFetch = globalThis.fetch;
   let openAlexSearchCalls = 0;
