@@ -179,6 +179,10 @@ export class CitationVerificationTrackerService {
       return;
     }
 
+    const existingCandidate = this.citationCandidates().some(candidate =>
+      candidate.id === item.id ||
+      (candidate.author.trim() === item.author.trim() && candidate.title.trim() === item.title.trim())
+    );
     const existing = this.verifiedCitations();
     const duplicate = existing.some(citation =>
       citation.id === item.id ||
@@ -206,7 +210,7 @@ export class CitationVerificationTrackerService {
       candidate.id !== item.id &&
       !(candidate.author.trim() === item.author.trim() && candidate.title.trim() === item.title.trim())
     ));
-    this.totalAttemptedCount.update(count => count + 1);
+    if (!existingCandidate) this.totalAttemptedCount.update(count => count + 1);
   }
 
   public recordRejection(
