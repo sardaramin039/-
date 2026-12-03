@@ -4,6 +4,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { AdaptiveCitationManager, type SourceItem } from '../../src/app/services/AdaptiveCitationManager.ts';
 import { CitationVerificationTrackerService } from '../../src/app/services/citation-verification-tracker.service.ts';
+import { SourceVerificationService } from '../../src/app/services/source-verification.service.ts';
+import {
+  calculateTitleSimilarity,
+  fetchCrossrefVerification,
+  fetchOpenAlexVerification
+} from '../../src/app/services/source-verification-providers.helper.ts';
 
 const source: SourceItem = {
   id: 'SRC-CANDIDATE',
@@ -149,4 +155,126 @@ test('WriterAgent does not fabricate source years or promote discovery leads to 
   assert.equal(writer.includes('citationEligible: false'), true);
   assert.equal(writer.includes('User-supplied reference text — not independently verified'), true);
   assert.equal(core.includes('|| "Academic Press"'), false);
+});
+
+
+async function withFetchMock(
+  handler: (input: any, init?: any) => Promise<Response>,
+  run: () => Promise<void>
+): Promise<void> {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = handler as typeof fetch;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+function crossrefItem(overrides: Record<string, unknown> = {}) {
+  return {
+    DOI: '10.1000/reliable-study',
+    title: ['A Reliable Study of Academic Methods'],
+    author: [{ given: 'Jane', family: 'Researcher' }],
+    published: { 'date-parts': [[2021]] },
+    'container-title': ['Journal of Reliable Research'],
+    URL: 'https://doi.org/10.1000/reliable-study',
+    ...overrides
+  };
+}
+
+function openAlexItem(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'https://openalex.org/W123',
+    doi: 'https://doi.org/10.1000/reliable-study',
+    title: 'A Reliable Study of Academic Methods',
+    authorships: [{ author: { display_name: 'Jane Researcher' } }],
+    publication_year: 2021,
+    primary_location: {
+      source: { display_name: 'Journal of Reliable Research' },
+      landing_page_url: 'https://example.org/reliable-study'
+    },
+    ...overrides
+  };
+}
+
+test('bibliographic title similarity normalizes punctuation but rejects unrelated titles', () => {
+  assert.equal(calculateTitleSimilarity(
+    'A Reliable Study: Academic Methods',
+    'A Reliable Study — Academic Methods'
+  ), 1);
+  assert.ok(calculateTitleSimilarity(
+    'A Reliable Study of Academic Methods',
+    'Unrelated Marine Biology Survey'
+  ) < 0.82);
+});
+
+test('Crossref chooses the best matching result instead of blindly taking the first', async () => {
+  await withFetchMock(async () => new Response(JSON.stringify({
+    message: {
+      items: [
+        crossrefItem({ DOI: '10.1000/unrelated', title: ['Unrelated Marine Biology Survey'] }),
+        crossrefItem()
+      ]
+    }
+  }), { status: 200 }), async () => {
+    const result = await fetchCrossrefVerification('A Reliable Study of Academic Methods');
+    assert.equal(result.status, 'VERIFIED');
+    assert.equal(result.title, 'A Reliable Study of Academic Methods');
+    assert.equal(result.doi, '10.1000/reliable-study');
+    assert.equal(result.identityMatchScore, 1);
+  });
+});
+
+test('Crossref metadata completeness cannot override a weak title identity match', async () => {
+  await withFetchMock(async () => new Response(JSON.stringify({
+    message: {
+      items: [crossrefItem({ title: ['Unrelated Marine Biology Survey'] })]
+    }
+  }), { status: 200 }), async () => {
+    const result = await fetchCrossrefVerification('A Reliable Study of Academic Methods');
+    assert.equal(result.status, 'NEEDS_REVIEW');
+    assert.ok((result.identityMatchScore || 0) < 0.82);
+    assert.match(result.failureReason || '', /ناونیشانەکە/);
+  });
+});
+
+test('OpenAlex metadata completeness cannot override a weak title identity match', async () => {
+  await withFetchMock(async () => new Response(JSON.stringify({
+    results: [openAlexItem({ title: 'Unrelated Marine Biology Survey' })]
+  }), { status: 200 }), async () => {
+    const result = await fetchOpenAlexVerification('A Reliable Study of Academic Methods');
+    assert.equal(result.status, 'NEEDS_REVIEW');
+    assert.ok((result.identityMatchScore || 0) < 0.82);
+    assert.match(result.failureReason || '', /ناونیشانەکە/);
+  });
+});
+
+test('DOI lookup must return the same DOI and cannot substitute the requested DOI', async () => {
+  await withFetchMock(async () => new Response(JSON.stringify({
+    message: crossrefItem({ DOI: '10.1000/different-doi' })
+  }), { status: 200 }), async () => {
+    const result = await fetchCrossrefVerification('10.1000/requested-doi');
+    assert.equal(result.status, 'NEEDS_REVIEW');
+    assert.equal(result.doi, '10.1000/different-doi');
+    assert.equal(result.identityMatchScore, 0);
+  });
+});
+
+test('custom source verification rejects supplied author and year mismatches', async () => {
+  await withFetchMock(async () => new Response(JSON.stringify({
+    message: { items: [crossrefItem()] }
+  }), { status: 200 }), async () => {
+    const service = new SourceVerificationService();
+    const result = await service.verifyCustomUserSource({
+      title: 'A Reliable Study of Academic Methods',
+      author: 'Different Author',
+      year: 2022
+    });
+
+    assert.equal(result.status, 'NEEDS_REVIEW');
+    assert.equal(result.userApproved, false);
+    assert.match(result.failureReason || '', /نووسەری سەرچاوە/);
+    assert.match(result.failureReason || '', /ساڵی چاپ/);
+  });
 });
