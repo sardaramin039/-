@@ -80,6 +80,7 @@ describe('SourceVerificationService', () => {
         provider: 'crossref',
         retrievalTime: new Date().toISOString(),
         status: 'VERIFIED',
+        identityMatchScore: 1,
         userApproved: false // Not yet approved by user
       };
 
@@ -88,7 +89,28 @@ describe('SourceVerificationService', () => {
       expect(check.reason).toContain('پەسەند');
     });
 
-    it('ACCEPTS sources ONLY when VERIFIED and userApproved are true', () => {
+    it('REJECTS metadata-approved sources when claim-level full-text evidence is absent', () => {
+      const sourceWithoutEvidence: VerifiedAcademicSource = {
+        id: 'src_no_evidence',
+        title: 'Kurdish Grammar in Context',
+        authors: ['David N. MacKenzie'],
+        year: 1961,
+        venue: 'Oxford University Press',
+        url: 'https://example.org/source',
+        provider: 'crossref',
+        retrievalTime: new Date().toISOString(),
+        status: 'VERIFIED',
+        identityMatchScore: 1,
+        userApproved: true,
+        evidenceSnippet: 'A user supplied snippet without server verification.'
+      };
+
+      const check = service.isEligibleForCitation(sourceWithoutEvidence);
+      expect(check.eligible).toBe(false);
+      expect(check.reason).toContain('دەقی تەواو');
+    });
+
+    it('ACCEPTS sources only when identity, approval, and server-verified full-text evidence are present', () => {
       const approvedSource: VerifiedAcademicSource = {
         id: 'src_approved',
         title: 'Grammatical Structure of Kurdish',
@@ -100,7 +122,14 @@ describe('SourceVerificationService', () => {
         provider: 'crossref',
         retrievalTime: new Date().toISOString(),
         status: 'VERIFIED',
-        userApproved: true
+        identityMatchScore: 1,
+        userApproved: true,
+        evidenceStatus: 'verified',
+        evidenceType: 'full-text',
+        evidenceProvenance: 'server-verified-fulltext',
+        evidenceVerificationMethod: 'exact-normalized-claim-match',
+        evidenceReceiptId: 'verified-evidence-receipt-001',
+        evidenceQuote: 'Exact source text supporting the claim.'
       };
 
       const check = service.isEligibleForCitation(approvedSource);
@@ -138,7 +167,7 @@ describe('SourceVerificationService', () => {
       expect(validation.errors[0]).toContain('فەرهاد حەسەن');
     });
 
-    it('passes export check when all cited sources are VERIFIED and approved', () => {
+    it('passes export check only when every cited source has verified full-text evidence', () => {
       const validSource: VerifiedAcademicSource = {
         id: 'src_valid_1',
         title: 'Kurdish Grammar in Context',
@@ -150,7 +179,14 @@ describe('SourceVerificationService', () => {
         provider: 'crossref',
         retrievalTime: new Date().toISOString(),
         status: 'VERIFIED',
-        userApproved: true
+        identityMatchScore: 1,
+        userApproved: true,
+        evidenceStatus: 'verified',
+        evidenceType: 'full-text',
+        evidenceProvenance: 'server-verified-fulltext',
+        evidenceVerificationMethod: 'exact-normalized-claim-match',
+        evidenceReceiptId: 'verified-evidence-receipt-002',
+        evidenceQuote: 'Exact source text supporting the claim.'
       };
       service.addOrUpdateSource(validSource);
 
@@ -179,6 +215,7 @@ describe('SourceVerificationService', () => {
         provider: 'openalex',
         retrievalTime: new Date().toISOString(),
         status: 'VERIFIED',
+        identityMatchScore: 1,
         userApproved: true
       };
 
@@ -199,6 +236,7 @@ describe('SourceVerificationService', () => {
         provider: 'openalex',
         retrievalTime: new Date().toISOString(),
         status: 'VERIFIED',
+        identityMatchScore: 1,
         userApproved: true
       };
 

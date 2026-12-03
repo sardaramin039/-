@@ -20,7 +20,11 @@ const citationSource = (id: string, author: string, title: string, year: string)
   title,
   publisherOrLocation: 'Academic Press',
   language: 'en',
-  category: 'journal'
+  category: 'journal',
+  verificationOrigin: 'primary_corpus',
+  verificationStatus: 'full_text_verified',
+  citationEligible: true,
+  verificationReceiptId: `test-receipt-${id}`
 });
 
 test('ScholarlyGroundingService preserves unknown citation IDs instead of assigning the first source', () => {
