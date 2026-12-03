@@ -126,7 +126,8 @@ export function createGeminiEvolutionRouter(): Router {
         isLastSubSectionOfChapter, chapterClosingSynthesisGoal, sectionTitle,
         axisCentralArgument, axisIntroBridge, isFirstSubSectionOfAxis, subSection,
         previousClosingParagraph = '', cumulativeChapterMemory, nextSubSectionTitle,
-        verifiedLibrarySourcesText, cachedContentName, academicControls, citationStyle, initialFootnoteNumber = 0
+        verifiedLibrarySourcesText, cachedContentName, academicControls, citationStyle, initialFootnoteNumber = 0,
+        deferEvidenceAudit = false
       } = req.body;
 
       if (!thesisTitle || !subSection) {
