@@ -29,6 +29,12 @@ export interface VerifiedAcademicSource {
   failureReason?: string;
   claimText?: string;
   evidenceSnippet?: string;
+  evidenceStatus?: 'verified' | 'unverified' | 'not_available';
+  evidenceType?: 'abstract' | 'snippet' | 'full-text';
+  evidenceProvenance?: 'server-verified-fulltext' | 'user-supplied-content' | 'unknown';
+  evidenceVerificationMethod?: 'exact-normalized-claim-match';
+  evidenceReceiptId?: string;
+  evidenceQuote?: string;
   pageNumber?: string | number;
   sourceType?: string;
   citationCount?: number;
@@ -125,6 +131,17 @@ export class SourceVerificationService {
       source.identityMatchScore >= MINIMUM_TITLE_MATCH_SCORE;
   }
 
+  private hasServerVerifiedClaimEvidence(source: VerifiedAcademicSource): boolean {
+    return source.evidenceStatus === 'verified' &&
+      source.evidenceType === 'full-text' &&
+      source.evidenceProvenance === 'server-verified-fulltext' &&
+      source.evidenceVerificationMethod === 'exact-normalized-claim-match' &&
+      typeof source.evidenceReceiptId === 'string' &&
+      source.evidenceReceiptId.trim().length > 0 &&
+      typeof source.evidenceQuote === 'string' &&
+      source.evidenceQuote.trim().length >= 10;
+  }
+
   private saveToStorage(items: VerifiedAcademicSource[]): void {
     if (typeof window === 'undefined') return;
     try {
@@ -153,7 +170,7 @@ export class SourceVerificationService {
         pageNumber: s.pageNumber,
         identityStatus: this.hasVerifiedBibliographicIdentity(s) ? 'verified' as const : 'unverified' as const,
         evidenceStatus: s.evidenceSnippet ? 'verified' as const : 'not_available' as const,
-        citationEligible: this.hasVerifiedBibliographicIdentity(s) && s.userApproved,
+        citationEligible: this.hasVerifiedBibliographicIdentity(s) && s.userApproved && this.hasServerVerifiedClaimEvidence(s),
         isVerified: this.hasVerifiedBibliographicIdentity(s) && s.userApproved,
         createdAt: { seconds: Math.floor(Date.now() / 1000) }
       }));
@@ -347,6 +364,13 @@ export class SourceVerificationService {
         reason: 'ئەم سەرچاوەیە پشتڕاستکراوەتەوە بەڵام هێشتا لە لایەن بەکارهێنەرەوە پەسەند (Approved) نەکراوە.'
       };
     }
+    if (!this.hasServerVerifiedClaimEvidence(target)) {
+      return {
+        eligible: false,
+        source: target,
+        reason: 'ناسنامەی بیبلۆگرافی پشکنراوە، بەڵام بەڵگەی دەقی تەواو و پەیوەندیی ڕاستەوخۆی بە بانگەشەکە لەلایەن سێرڤەرەوە پشتڕاست نەکراوەتەوە. پەراوێزێکی Verified دروست ناکرێت.'
+      };
+    }
     if (!target.title?.trim() || !target.authors?.length) {
       return { eligible: false, source: target, reason: 'سەرچاوەکە ناونیشان یان نووسەری فەرمیی کەمە.' };
     }
@@ -370,19 +394,19 @@ export class SourceVerificationService {
 
   public validateForExport(chapters: Array<{ title: string; content: string }>): { valid: boolean; errors: string[] } {
     const errors: string[] = [];
-    const unapprovedSources = this.sources().filter(s => !this.hasVerifiedBibliographicIdentity(s) || !s.userApproved);
+    const unapprovedSources = this.sources().filter(s => !this.hasVerifiedBibliographicIdentity(s) || !s.userApproved || !this.hasServerVerifiedClaimEvidence(s));
     const contentAll = chapters.map(c => c.content).join('\n\n');
 
     for (const unapproved of unapprovedSources) {
       const author = unapproved.authors?.[0] || unapproved.title;
       if (author && author.length > 3 && contentAll.includes(author)) {
-        errors.push(`سەرچاوەی ناپەسەندکراو یان نەسەلمێندراو «${author}» لە دەقی تێزدا هاتووە. پێویستە لە Crossref/OpenAlex پشتڕاست بکرێتەوە.`);
+        errors.push(`سەرچاوەی «${author}» لە دەقی تێزدا هاتووە، بەڵام یان ناسنامەکەی/پەسەندکردنەکەی ناتەواوە یان بەڵگەی دەقی تەواوی پشتیوانیی بانگەشەکە نییە.`);
       }
     }
 
-    const approved = this.sources().filter(s => this.hasVerifiedBibliographicIdentity(s) && s.userApproved);
+    const approved = this.sources().filter(s => this.hasVerifiedBibliographicIdentity(s) && s.userApproved && this.hasServerVerifiedClaimEvidence(s));
     if (approved.length === 0 && contentAll.includes('(')) {
-      errors.push('هیچ سەرچاوەیەکی سەلـمێندراوی پەسەندکراو (VERIFIED & Approved) لە سیستەمدا نییە بۆ پشتڕاستکردنەوەی ژێدەرەکان.');
+      errors.push('هیچ سەرچاوەیەک بە ناسنامەی هاوتاکراو، پەسەندکراو و بەڵگەی دەقی تەواوی پشکنراوی سێرڤەر بۆ Citation بەردەست نییە.');
     }
 
     return { valid: errors.length === 0, errors };
