@@ -40,6 +40,8 @@ export interface SourceVerificationReport {
   citationEligible: boolean;
   evidenceVerificationMethod?: 'exact-normalized-claim-match';
   evidenceText?: string;
+  verifiedClaimText?: string;
+  evidenceUrl?: string;
   evidenceType?: EvidenceType;
   evidenceProvenance?: EvidenceProvenance;
   pageNumber?: string | number | null;
@@ -73,6 +75,7 @@ type InputSource = {
   publisher?: string;
   claimText?: string;
   evidenceText?: string;
+  evidenceUrl?: string;
   content?: string;
   fullText?: string;
   text?: string;
@@ -192,6 +195,8 @@ function buildBaseReport(
     citationEligible,
     evidenceVerificationMethod: serverRetrievedFullText ? assessedEvidence.method : undefined,
     evidenceText: suppliedEvidenceText || undefined,
+    verifiedClaimText: evidenceStatus === 'verified' && serverRetrievedFullText ? source.claimText : undefined,
+    evidenceUrl: serverRetrievedFullText ? source.evidenceUrl : undefined,
     evidenceType,
     evidenceProvenance,
     pageNumber: source.pageNumber ?? null,
