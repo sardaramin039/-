@@ -145,7 +145,7 @@ export async function fetchCrossrefVerification(doiOrTitle: string): Promise<Ver
     const failureReason = sourceFailureReason(identityMatchScore, complete);
 
     return {
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      id: `crossref_${doi ? doi.replace(/[^a-zA-Z0-9]/g, '_') : Date.now()}`,
       title,
       authors,
       year,
@@ -224,7 +224,7 @@ export async function fetchOpenAlexVerification(doiOrTitle: string): Promise<Ver
     const failureReason = sourceFailureReason(identityMatchScore, complete);
 
     return {
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      id: `openalex_${item?.id ? String(item.id).replace(/[^a-zA-Z0-9]/g, '_') : Date.now()}`,
       title,
       authors,
       year,
