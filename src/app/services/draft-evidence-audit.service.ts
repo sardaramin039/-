@@ -38,6 +38,9 @@ function unavailableReport(message: string): StreamedEvidenceReport {
   return {
     status: 'unavailable',
     attemptedClaimCount: 0,
+    totalClaimCount: 0,
+    auditedClaimCount: 0,
+    notAuditedClaimCount: 0,
     verifiedClaimCount: 0,
     unverifiedClaimCount: 0,
     candidateSourceCount: 0,
