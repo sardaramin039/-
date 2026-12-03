@@ -84,7 +84,7 @@ export function createGeminiEvolutionRouter(): Router {
       }
 
       const evidence = await integrateDraftEvidence({
-        topic: [thesisTitle, chapterTitle, sectionTitle, subSection.title, discipline].filter(Boolean).join(' | '),
+      ].filter(Boolean).join('\n\n');
         draftMarkdown: result.fullSubSectionMarkdown,
         citationStyle,
         initialFootnoteNumber: Number(initialFootnoteNumber) || 0,
@@ -99,7 +99,7 @@ export function createGeminiEvolutionRouter(): Router {
       const bibliography = [
         citationManager.buildBibliographySection(),
         evidence.bibliographyMarkdown
-      ].filter(Boolean).join('\\n\\n');
+      ].filter(Boolean).join('\n\n');
       const text = integratedResult.fullSubSectionMarkdown;
       res.json({
         success: true,
@@ -164,7 +164,7 @@ export function createGeminiEvolutionRouter(): Router {
 
       sendEvent({ status: 'evidence-check', message: 'دەقی نووسراو لەگەڵ سەرچاوەی OpenAlex و دەقی تەواو دەخرێتە پشکنین...' });
       const evidence = await integrateDraftEvidence({
-        topic: [thesisTitle, chapterTitle, sectionTitle, subSection.title, discipline].filter(Boolean).join(' | '),
+      ].filter(Boolean).join('\n\n');
         draftMarkdown: result.fullSubSectionMarkdown,
         citationStyle,
         initialFootnoteNumber: Number(initialFootnoteNumber) || 0,
@@ -179,7 +179,7 @@ export function createGeminiEvolutionRouter(): Router {
       const bibliography = [
         citationManager.buildBibliographySection(),
         evidence.bibliographyMarkdown
-      ].filter(Boolean).join('\\n\\n');
+      ].filter(Boolean).join('\n\n');
       const text = integratedResult.fullSubSectionMarkdown;
       sendEvent({
         status: 'completed',
