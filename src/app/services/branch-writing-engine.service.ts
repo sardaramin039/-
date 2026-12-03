@@ -6,6 +6,7 @@ import { EditorService } from '../features/editor/services/editor';
 import { GeminiRequestManagerService } from './gemini-request-manager.service';
 import { SubSectionWriterService } from './sub-section-writer.service';
 import { AcademicCitationManager } from './academic-citation-manager.service';
+import { DraftEvidenceAuditService } from './draft-evidence-audit.service';
 import { ChapterItemModel as ChapterItem } from '../domain/models';
 import { countKurdishWords } from './data';
 import { syncLiveTOCWordCounts } from '../helpers/outline-structure';
@@ -47,6 +48,7 @@ export class BranchWritingEngineService {
   public citationManager = inject(AcademicCitationManager);
   public liveProgress = inject(LiveProgressService);
   private academicControlsMatrix = inject(AcademicControlsMatrixService);
+  private draftEvidenceAudit = inject(DraftEvidenceAuditService);
 
   public isBranchWritingInProgress = signal<boolean>(false);
   public currentWritingStatus = signal<string>('');
@@ -201,8 +203,7 @@ export class BranchWritingEngineService {
         : 'master';
 
       let lastServerBibliography = '';
-      const verifiedEvidenceReferences = new Map<string, { title: string; author: string; year: string; doi?: string }>();
-      let nextEvidenceFootnoteNumber = this.citationManager.getAllFootnotes().length;
+      const evidenceAuditSession = this.draftEvidenceAudit.createSession(this.citationManager.getAllFootnotes().length);
 
       for (let chIdx = 0; chIdx < targetChapters.length; chIdx++) {
         const chapter = targetChapters[chIdx];
@@ -343,66 +344,19 @@ export class BranchWritingEngineService {
               lastParagraph: lastPara
             };
 
-            // Model-suggested references are discovery metadata only. Final citations are inserted by the server evidence audit below.
-
-            // Audit the complete final text after client-side expansion so no newly added paragraph bypasses evidence checks.
+            // Model-suggested references remain discovery-only. Verify the final expanded draft on the server.
             this.currentWritingStatus.set(`پشکنینی بەڵگەی دەقی تەواوی لقی ${branch.code}...`);
-            try {
-              const auditResponse = await firstValueFrom(
-                this.http.post<{
-                  success: boolean;
-                  markdown: string;
-                  bibliographyMarkdown: string;
-                  evidenceReport: StreamedSubWriterResult['evidenceReport'];
-                }>(
-                  this.geminiApiUrl('/api/gemini/verify-draft'),
-                  {
-                    topic: [title, chapter.title, axis.title, branch.title, discipline].filter(Boolean).join(' | '),
-                    draftMarkdown: branchContent,
-                    citationStyle: streamPayload.citationStyle,
-                    initialFootnoteNumber: nextEvidenceFootnoteNumber,
-                    customSourcesOnly: this.academicControlsMatrix.state()?.customSourcesEnabled === true,
-                    customSourcesText: this.academicControlsMatrix.state()?.customSourcesList || ''
-                  }
-                )
-              );
+            const evidenceAudit = await this.draftEvidenceAudit.audit(evidenceAuditSession, {
+              topic: [title, chapter.title, axis.title, branch.title, discipline].filter(Boolean).join(' | '),
+              draftMarkdown: branchContent,
+              citationStyle: String(streamPayload.citationStyle || ''),
+              customSourcesOnly: streamPayload.academicControls?.customSourcesEnabled === true,
+              customSourcesText: String(streamPayload.academicControls?.customSourcesList || '')
+            });
+            branchContent = evidenceAudit.markdown;
+            words = countKurdishWords(branchContent);
+            subWriterResult!.evidenceReport = evidenceAudit.report;
 
-              if (auditResponse?.success && typeof auditResponse.markdown === 'string' && auditResponse.markdown.trim()) {
-                branchContent = auditResponse.markdown.trim();
-                words = countKurdishWords(branchContent);
-                subWriterResult!.evidenceReport = auditResponse.evidenceReport;
-                const citations = auditResponse.evidenceReport?.citations || [];
-                for (const citation of citations) {
-                  const key = citation.doi?.toLowerCase() ||
-                    `${citation.author.trim().toLowerCase()}|${citation.title.trim().toLowerCase()}`;
-                  if (!verifiedEvidenceReferences.has(key)) {
-                    verifiedEvidenceReferences.set(key, {
-                      title: citation.title,
-                      author: citation.author,
-                      year: citation.year,
-                      doi: citation.doi
-                    });
-                  }
-                }
-                nextEvidenceFootnoteNumber += citations.length;
-              } else {
-                throw new Error('Evidence audit returned no verified draft payload.');
-              }
-            } catch (auditError) {
-              // Fail closed: keep the prose but do not manufacture or locally format citations when the verifier is unavailable.
-              const auditMessage = auditError instanceof Error ? auditError.message : 'Evidence audit unavailable';
-              subWriterResult!.evidenceReport = {
-                status: 'unavailable',
-                attemptedClaimCount: 0,
-                verifiedClaimCount: 0,
-                unverifiedClaimCount: 0,
-                candidateSourceCount: 0,
-                identityVerifiedSourceCount: 0,
-                exactTextMatchCoveragePercentage: 0,
-                citations: [],
-                message: `پشکنینی بەڵگە ئەنجام نەدرا: ${auditMessage}. هیچ Citation ـێکی نوێ زیاد نەکرا.`
-              };
-            }
             branch.content = branchContent;
             branch.wordCount = words;
             branch.status = 'completed';
@@ -443,12 +397,7 @@ export class BranchWritingEngineService {
       );
       if (refChapter) {
         const baseBibliography = lastServerBibliography || this.citationManager.generateFinalBibliographyMarkdown();
-        const evidenceBibliography = verifiedEvidenceReferences.size > 0
-          ? `## سەرچاوە پشتڕاستکراوە بە بەڵگەی دەقی تەواو\\n\\n${Array.from(verifiedEvidenceReferences.values()).map(item =>
-              `${item.author} (${item.year}). *${item.title}*.${item.doi ? ` https://doi.org/${item.doi}` : ''}`
-            ).join('\\n')}`
-          : '';
-        const bibMarkdown = [baseBibliography, evidenceBibliography].filter(Boolean).join('\\n\\n');
+        const bibMarkdown = this.draftEvidenceAudit.combineBibliography(baseBibliography, evidenceAuditSession);
         if (bibMarkdown?.trim()) {
           refChapter.content = bibMarkdown;
           refChapter.wordCount = countKurdishWords(bibMarkdown);
