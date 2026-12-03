@@ -86,7 +86,7 @@ export class AdaptiveCitationManager {
   public registerAndFormatCitations(
     rawMarkdown: string,
     sources: SourceItem[]
-  ): { cleanMarkdown: string; footnotesBlock: string } {
+  ): { cleanMarkdown: string; footnotesBlock: string; unresolvedCitationCount: number } {
     const mode = LEVEL_PROFILES[this.level].citationMode;
     const style = (this.citationStyle || "").toLowerCase().replace(/[^a-z0-9]/g, "");
     const styleIsExplicit = ["apa", "apa7", "mla", "mla9", "harvard", "ieee", "chicago", "chicagoturabian"].includes(style);
