@@ -9,6 +9,9 @@ export interface ReviewedManuscriptTitles { title: string; chapters: ReviewedCha
 export interface StreamedEvidenceReport {
   status?: 'verified' | 'partial' | 'no_verified_evidence' | 'no_claims' | 'unavailable';
   attemptedClaimCount?: number;
+  totalClaimCount?: number;
+  auditedClaimCount?: number;
+  notAuditedClaimCount?: number;
   verifiedClaimCount?: number;
   unverifiedClaimCount?: number;
   candidateSourceCount?: number;
