@@ -239,6 +239,81 @@ test('legacy cached VERIFIED rows without identity scores are downgraded and per
   }
 });
 
+test('bibliographic verification alone is not citation-eligible without server-verified claim evidence', () => {
+  const service = new SourceVerificationService();
+  const bibliographicOnly = {
+    id: 'SRC-METADATA-ONLY',
+    title: 'A Reliable Study of Academic Methods',
+    authors: ['Jane Researcher'],
+    year: 2021,
+    venue: 'Journal of Reliable Research',
+    doi: '10.1000/reliable-study',
+    url: 'https://doi.org/10.1000/reliable-study',
+    provider: 'crossref' as const,
+    retrievalTime: new Date().toISOString(),
+    status: 'VERIFIED' as const,
+    identityMatchScore: 1,
+    userApproved: true
+  };
+
+  const result = service.isEligibleForCitation(bibliographicOnly);
+  assert.equal(result.eligible, false);
+  assert.match(result.reason || '', /دەقی تەواو/);
+});
+
+test('citation eligibility requires server-verified full-text claim evidence and a receipt', () => {
+  const service = new SourceVerificationService();
+  const fullyGrounded = {
+    id: 'SRC-FULLTEXT',
+    title: 'A Reliable Study of Academic Methods',
+    authors: ['Jane Researcher'],
+    year: 2021,
+    venue: 'Journal of Reliable Research',
+    doi: '10.1000/reliable-study',
+    url: 'https://doi.org/10.1000/reliable-study',
+    provider: 'crossref' as const,
+    retrievalTime: new Date().toISOString(),
+    status: 'VERIFIED' as const,
+    identityMatchScore: 1,
+    userApproved: true,
+    evidenceStatus: 'verified' as const,
+    evidenceType: 'full-text' as const,
+    evidenceProvenance: 'server-verified-fulltext' as const,
+    evidenceVerificationMethod: 'exact-normalized-claim-match' as const,
+    evidenceReceiptId: 'server-evidence-receipt-test',
+    evidenceQuote: 'The exact supported claim is present in the retrieved full text.'
+  };
+
+  const result = service.isEligibleForCitation(fullyGrounded);
+  assert.equal(result.eligible, true);
+  assert.equal(result.source?.id, 'SRC-FULLTEXT');
+});
+
+test('a client-supplied provenance label without a receipt remains ineligible', () => {
+  const service = new SourceVerificationService();
+  const forged = {
+    id: 'SRC-FORGED',
+    title: 'A Reliable Study of Academic Methods',
+    authors: ['Jane Researcher'],
+    year: 2021,
+    venue: 'Journal of Reliable Research',
+    doi: '10.1000/reliable-study',
+    url: 'https://doi.org/10.1000/reliable-study',
+    provider: 'crossref' as const,
+    retrievalTime: new Date().toISOString(),
+    status: 'VERIFIED' as const,
+    identityMatchScore: 1,
+    userApproved: true,
+    evidenceStatus: 'verified' as const,
+    evidenceType: 'full-text' as const,
+    evidenceProvenance: 'server-verified-fulltext' as const,
+    evidenceVerificationMethod: 'exact-normalized-claim-match' as const,
+    evidenceQuote: 'A client-provided statement without a server receipt.'
+  };
+
+  assert.equal(service.isEligibleForCitation(forged).eligible, false);
+});
+
 test('bibliographic title similarity normalizes punctuation but rejects unrelated titles', () => {
   assert.equal(calculateTitleSimilarity(
     'A Reliable Study: Academic Methods',
