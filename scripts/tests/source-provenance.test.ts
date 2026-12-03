@@ -142,10 +142,11 @@ test('WriterAgent does not fabricate source years or promote discovery leads to 
   const writer = readFileSync('src/lib/gemini/WriterAgent.ts', 'utf8');
   const core = readFileSync('src/lib/gemini/CoreEngine.ts', 'utf8');
 
-  assert.doesNotMatch(writer, /year:\\s*["']2024["']/);
-  assert.doesNotMatch(writer, /verificationOrigin:\\s*["']user_verified_library["']/);
-  assert.match(writer, /verificationStatus:\\s*["']registry_recorded["']/);
-  assert.match(writer, /citationEligible:\\s*false/);
-  assert.match(writer, /User-supplied reference text — not independently verified/);
-  assert.doesNotMatch(core, /\\|\\|\\s*["']Academic Press["']/);
+  assert.equal(writer.includes('year: "2024"'), false);
+  assert.equal(writer.includes('|| "2024"'), false);
+  assert.equal(writer.includes('verificationOrigin: "user_verified_library"'), false);
+  assert.equal(writer.includes('verificationStatus: "registry_recorded"'), true);
+  assert.equal(writer.includes('citationEligible: false'), true);
+  assert.equal(writer.includes('User-supplied reference text — not independently verified'), true);
+  assert.equal(core.includes('|| "Academic Press"'), false);
 });
