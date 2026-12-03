@@ -75,7 +75,7 @@ export class AdaptiveCitationManager {
     for (const pattern of this.BANNED_FAKE_PATTERNS) {
       if (combined.includes(pattern.toLowerCase())) return false;
     }
-    const cleanYear = src.year.replace(/[^\\d٠-٩]/g, "");
+    const cleanYear = src.year.replace(/[^0-9٠-٩]/g, "");
     return cleanYear.length >= 3 && src.author.trim().length >= 3 && src.title.trim().length >= 3;
   }
 
