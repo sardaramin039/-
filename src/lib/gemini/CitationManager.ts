@@ -23,6 +23,7 @@ export interface SourceItem {
   verificationOrigin?: "google_search_grounded" | "user_verified_library" | "primary_corpus" | "openalex_registry" | "user_supplied_unverified";
   verificationStatus?: SourceVerificationStatus;
   citationEligible?: boolean;
+  verificationReceiptId?: string;
   sourceUrl?: string;
   doi?: string;
   isbn?: string;
@@ -82,7 +83,8 @@ export class AdaptiveCitationManager {
   private isCitationEligibleSource(src: SourceItem): boolean {
     return this.hasCompleteMetadata(src) &&
       src.citationEligible === true &&
-      src.verificationStatus === "full_text_verified";
+      src.verificationStatus === "full_text_verified" &&
+      Boolean(src.verificationReceiptId?.trim());
   }
 
   public registerSource(src: SourceItem): void {
