@@ -67,6 +67,7 @@ app.use(
 );
 app.use('/api/gemini/write-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
 app.use('/api/gemini/stream-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
+app.use('/api/gemini/verify-draft', authenticatedRateLimiterMiddleware);
 app.use('/api/gemini', createGeminiEvolutionRouter());
 app.use('/api/rag', createRagRouter(getGeminiClient));
 app.use('/api', createRagExtractRouter(getGeminiClient));
