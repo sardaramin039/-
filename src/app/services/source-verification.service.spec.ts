@@ -80,6 +80,7 @@ describe('SourceVerificationService', () => {
         provider: 'crossref',
         retrievalTime: new Date().toISOString(),
         status: 'VERIFIED',
+        identityMatchScore: 1,
         userApproved: false // Not yet approved by user
       };
 
@@ -100,6 +101,7 @@ describe('SourceVerificationService', () => {
         provider: 'crossref',
         retrievalTime: new Date().toISOString(),
         status: 'VERIFIED',
+        identityMatchScore: 1,
         userApproved: true
       };
 
@@ -150,6 +152,7 @@ describe('SourceVerificationService', () => {
         provider: 'crossref',
         retrievalTime: new Date().toISOString(),
         status: 'VERIFIED',
+        identityMatchScore: 1,
         userApproved: true
       };
       service.addOrUpdateSource(validSource);
@@ -179,6 +182,7 @@ describe('SourceVerificationService', () => {
         provider: 'openalex',
         retrievalTime: new Date().toISOString(),
         status: 'VERIFIED',
+        identityMatchScore: 1,
         userApproved: true
       };
 
@@ -199,6 +203,7 @@ describe('SourceVerificationService', () => {
         provider: 'openalex',
         retrievalTime: new Date().toISOString(),
         status: 'VERIFIED',
+        identityMatchScore: 1,
         userApproved: true
       };
 
