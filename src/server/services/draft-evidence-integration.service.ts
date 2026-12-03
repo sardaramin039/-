@@ -348,7 +348,7 @@ export async function integrateDraftEvidence(params: {
       : `${verifiedClaimCount} لە ${totalClaimCount} ڕستەی کاندید بە دەقی تەواو هاوتا بوو؛ ${notAuditedClaimCount} ڕستە لەبەر سنووری پشکنین هێشتا نەخرایە پشکنین.`;
 
     if (status !== 'verified') {
-      markdown += `\\n\\n> ⚠️ پشکنینی بەڵگە: ${message} ڕستە نەپشکنراوەکان Citationی پشتڕاستکراویان وەرنەگرتووە.`;
+      markdown += \`\n\n> ⚠️ پشکنینی بەڵگە: \${message} ڕستە نەپشکنراوەکان Citationی پشتڕاستکراویان وەرنەگرتووە.\`;
     }
 
     const report: DraftEvidenceReport = {
