@@ -219,7 +219,8 @@ const server = http.createServer((req, res) => {
       req.url.startsWith('/api/doi_resolver') ||
       req.url.startsWith('/api/isbn_lookup') ||
       req.url.startsWith('/api/issn_lookup') ||
-      req.url.startsWith('/api/scholarly'))
+      req.url.startsWith('/api/scholarly') ||
+      req.url.startsWith('/api/writing/'))
   ) {
     if (!hasLocalApi || !apiReady) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
