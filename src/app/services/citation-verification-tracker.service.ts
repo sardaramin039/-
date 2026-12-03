@@ -202,6 +202,10 @@ export class CitationVerificationTrackerService {
       verifiedAt: new Date()
     };
     this.verifiedCitations.update(list => [record, ...list]);
+    this.citationCandidates.update(list => list.filter(candidate =>
+      candidate.id !== item.id &&
+      !(candidate.author.trim() === item.author.trim() && candidate.title.trim() === item.title.trim())
+    ));
     this.totalAttemptedCount.update(count => count + 1);
   }
 
@@ -335,7 +339,7 @@ export class CitationVerificationTrackerService {
         statusLabelKurdish: 'هیچ دەقێک بۆ پشکنینی بەڵگە بەردەست نییە',
         citationsCount: 0,
         wordsCount: 0,
-        ruleFollowed: true
+        ruleFollowed: false
       };
     }
 
