@@ -155,7 +155,8 @@ test('AdaptiveCitationManager blocks registry and search leads, formatting only 
     doi: '10.1080/1475262X.2020.001',
     verificationOrigin: 'openalex_registry' as const,
     verificationStatus: 'full_text_verified' as const,
-    citationEligible: true
+    citationEligible: true,
+    verificationReceiptId: 'evidence-receipt-test-001'
   };
 
   cm.registerSource(openAlexCandidate);
