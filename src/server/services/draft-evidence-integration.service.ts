@@ -17,6 +17,9 @@ export interface DraftEvidenceCitation {
 export interface DraftEvidenceReport {
   status: 'verified' | 'partial' | 'no_verified_evidence' | 'no_claims' | 'unavailable';
   attemptedClaimCount: number;
+  totalClaimCount: number;
+  auditedClaimCount: number;
+  notAuditedClaimCount: number;
   verifiedClaimCount: number;
   unverifiedClaimCount: number;
   candidateSourceCount: number;
@@ -173,29 +176,30 @@ async function discoverCandidates(
   }
 }
 
-function extractDraftClaims(markdown: string): string[] {
+function extractDraftClaims(markdown: string): { claims: string[]; totalCandidateCount: number } {
   const body = markdown
-    .replace(/```[\s\S]*?```/gu, ' ')
-    .replace(/^\s{0,3}#{1,6}\s.*$/gmu, ' ')
-    .replace(/^\s*>\s?/gmu, ' ')
-    .replace(/\s+/gu, ' ')
+    .replace(/```[\\s\\S]*?```/gu, ' ')
+    .replace(/^\\s{0,3}#{1,6}\\s.*$/gmu, ' ')
+    .replace(/^\\s*>\\s?/gmu, ' ')
+    .replace(/\\s+/gu, ' ')
     .trim();
-  const sentences = body.split(/(?<=[.!?؟؛…])\s+/u);
+  const sentences = body.split(/(?<=[.!?؟؛…])\\s+/u);
   const seen = new Set<string>();
   const claims: string[] = [];
+  let totalCandidateCount = 0;
 
   for (const sentence of sentences) {
     const claim = sentence.trim();
-    const wordCount = claim.split(/\s+/u).filter(Boolean).length;
+    const wordCount = claim.split(/\\s+/u).filter(Boolean).length;
     if (claim.length < 45 || claim.length > 500 || wordCount < 6 || wordCount > 60) continue;
-    if (/\{\{CITE:|https?:\/\/|10\.\d{4,9}\//iu.test(claim)) continue;
+    if (/\\{\\{CITE:|https?:\\/\\/|10\\.\\d{4,9}\\//iu.test(claim)) continue;
     const key = claim.normalize('NFKC').toLocaleLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    claims.push(claim);
-    if (claims.length >= MAX_CLAIMS) break;
+    totalCandidateCount += 1;
+    if (claims.length < MAX_CLAIMS) claims.push(claim);
   }
-  return claims;
+  return { claims, totalCandidateCount };
 }
 
 function toKurdishNumber(value: number): string {
@@ -212,14 +216,18 @@ function authorLabel(authors: string[]): string {
 function emptyReport(
   status: DraftEvidenceReport['status'],
   attemptedClaimCount: number,
+  totalClaimCount: number,
   candidateSourceCount: number,
   message: string
 ): DraftEvidenceReport {
   return {
     status,
     attemptedClaimCount,
+    totalClaimCount,
+    auditedClaimCount: 0,
+    notAuditedClaimCount: totalClaimCount,
     verifiedClaimCount: 0,
-    unverifiedClaimCount: attemptedClaimCount,
+    unverifiedClaimCount: totalClaimCount,
     candidateSourceCount,
     identityVerifiedSourceCount: 0,
     exactTextMatchCoveragePercentage: 0,
@@ -238,12 +246,14 @@ export async function integrateDraftEvidence(params: {
   customSourcesText?: string;
 }): Promise<DraftEvidenceIntegrationResult> {
   const originalMarkdown = params.draftMarkdown;
-  const claims = extractDraftClaims(originalMarkdown);
-  if (!claims.length) {
+  const selection = extractDraftClaims(originalMarkdown);
+  const claims = selection.claims;
+  const totalClaimCount = selection.totalCandidateCount;
+  if (!totalClaimCount) {
     return {
       markdown: originalMarkdown,
       bibliographyMarkdown: '',
-      report: emptyReport('no_claims', 0, 0, 'هیچ ڕستەیەکی گونجاو بۆ پشکنینی بەڵگەی دەقی تەواو نەدۆزرایەوە.')
+      report: emptyReport('no_claims', 0, 0, 0, 'هیچ ڕستەیەکی گونجاو بۆ پشکنینی بەڵگەی دەقی تەواو نەدۆزرایەوە.')
     };
   }
 
@@ -259,7 +269,7 @@ export async function integrateDraftEvidence(params: {
     return {
       markdown: originalMarkdown,
       bibliographyMarkdown: '',
-      report: emptyReport('no_verified_evidence', claims.length, 0, message)
+      report: emptyReport('no_verified_evidence', 0, totalClaimCount, 0, message)
     };
   }
 
@@ -328,23 +338,27 @@ export async function integrateDraftEvidence(params: {
     }
 
     const verifiedClaimCount = citedClaims.size;
-    const coverage = Math.round((verifiedClaimCount / claims.length) * 100);
+    const notAuditedClaimCount = Math.max(0, totalClaimCount - claims.length);
+    const coverage = Math.round((verifiedClaimCount / totalClaimCount) * 100);
     const status: DraftEvidenceReport['status'] = verifiedClaimCount === 0
       ? 'no_verified_evidence'
-      : verifiedClaimCount === claims.length ? 'verified' : 'partial';
+      : verifiedClaimCount === totalClaimCount ? 'verified' : 'partial';
     const message = verifiedClaimCount === 0
-      ? 'هیچ ڕستەیەک بە دەقی تەواوی سەرچاوەی پشتڕاستکراو نەگونجێنرا؛ هیچ Citation ـێک زیاد نەکرا.'
-      : `${verifiedClaimCount} لە ${claims.length} ڕستە بە دەقی تەواوی سەرچاوە هاوتا بوو؛ Citation تەنها بۆ ئەو ڕستانە زیاد کرا.`;
+      ? `هیچ ڕستەیەک بە دەقی تەواوی سەرچاوەی پشتڕاستکراو نەگونجێنرا؛ ${notAuditedClaimCount} ڕستە لەبەر سنووری پشکنین هێشتا نەخرایە پشکنین.`
+      : `${verifiedClaimCount} لە ${totalClaimCount} ڕستەی کاندید بە دەقی تەواو هاوتا بوو؛ ${notAuditedClaimCount} ڕستە لەبەر سنووری پشکنین هێشتا نەخرایە پشکنین.`;
 
-    if (verifiedClaimCount === 0 || verifiedClaimCount < claims.length) {
-      markdown += `\n\n> ⚠️ پشکنینی بەڵگە: ${message} ڕستەکانی تری دەق هێشتا Citation ـی پشتڕاستکراویان نییە.`;
+    if (status !== 'verified') {
+      markdown += `\\n\\n> ⚠️ پشکنینی بەڵگە: ${message} ڕستە نەپشکنراوەکان Citationی پشتڕاستکراویان وەرنەگرتووە.`;
     }
 
     const report: DraftEvidenceReport = {
       status,
       attemptedClaimCount: claims.length,
+      totalClaimCount,
+      auditedClaimCount: claims.length,
+      notAuditedClaimCount,
       verifiedClaimCount,
-      unverifiedClaimCount: claims.length - verifiedClaimCount,
+      unverifiedClaimCount: totalClaimCount - verifiedClaimCount,
       candidateSourceCount: candidates.length,
       identityVerifiedSourceCount: verification.verifiedSources.length,
       exactTextMatchCoveragePercentage: coverage,
@@ -368,7 +382,8 @@ export async function integrateDraftEvidence(params: {
       bibliographyMarkdown: '',
       report: emptyReport(
         'unavailable',
-        claims.length,
+        0,
+        totalClaimCount,
         candidates.length,
         'پشکنینی سەرچاوە و دەقی تەواو لە خزمەتگوزاریی دەرەکی بەردەست نەبوو؛ دەقەکە بەبێ Citation ـی نوێ پارێزرا.'
       )
