@@ -1,7 +1,8 @@
 import '@angular/compiler';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AdaptiveCitationManager, SourceItem } from '../../src/app/services/AdaptiveCitationManager.ts';
+import { readFileSync } from 'node:fs';
+import { AdaptiveCitationManager, type SourceItem } from '../../src/app/services/AdaptiveCitationManager.ts';
 import { CitationVerificationTrackerService } from '../../src/app/services/citation-verification-tracker.service.ts';
 
 const source: SourceItem = {
@@ -43,6 +44,22 @@ test('only a full-text verification receipt with citation eligibility enters ver
   assert.equal(tracker.verifiedCitations()[0]?.verificationReceiptId, 'evidence-receipt-001');
   assert.equal(tracker.verifiedCitations()[0]?.citationEligible, true);
   assert.equal(tracker.citationCandidates().length, 0);
+  assert.equal(tracker.verificationProgress(), 100);
+});
+
+test('promoting a candidate to fully verified does not double-count the verification attempt', () => {
+  const tracker = new CitationVerificationTrackerService();
+  tracker.recordCandidate(source);
+  tracker.recordVerification({
+    ...source,
+    verificationStatus: 'full_text_verified',
+    citationEligible: true,
+    verificationReceiptId: 'evidence-receipt-promoted'
+  });
+
+  assert.equal(tracker.citationCandidates().length, 0);
+  assert.equal(tracker.verifiedCitations().length, 1);
+  assert.equal(tracker.totalAttemptedCount(), 1);
   assert.equal(tracker.verificationProgress(), 100);
 });
 
@@ -119,4 +136,16 @@ test('reset clears candidate, rejected, and verified state', () => {
   assert.equal(tracker.verifiedCitations().length, 0);
   assert.equal(tracker.rejectedCitations().length, 0);
   assert.equal(tracker.totalAttemptedCount(), 0);
+});
+
+test('WriterAgent does not fabricate source years or promote discovery leads to verified library entries', () => {
+  const writer = readFileSync('src/lib/gemini/WriterAgent.ts', 'utf8');
+  const core = readFileSync('src/lib/gemini/CoreEngine.ts', 'utf8');
+
+  assert.doesNotMatch(writer, /year:\\s*["']2024["']/);
+  assert.doesNotMatch(writer, /verificationOrigin:\\s*["']user_verified_library["']/);
+  assert.match(writer, /verificationStatus:\\s*["']registry_recorded["']/);
+  assert.match(writer, /citationEligible:\\s*false/);
+  assert.match(writer, /User-supplied reference text — not independently verified/);
+  assert.doesNotMatch(core, /\\|\\|\\s*["']Academic Press["']/);
 });
