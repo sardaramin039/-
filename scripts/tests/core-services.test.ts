@@ -133,7 +133,7 @@ test('assembleChapterMarkdown formats written axes and sub-branches cleanly', ()
   assert.ok(!md.includes('1.1.2'));
 });
 
-test('SourceVerificationService enforces DOI syntax and gates citation eligibility on VERIFIED + userApproved', () => {
+test('SourceVerificationService requires DOI syntax, identity match, user approval, and full-text evidence for citations', () => {
   const svc = new SourceVerificationService();
   assert.equal(svc.cleanDoi('https://doi.org/10.1016/j.lingua.2021.103098'), '10.1016/j.lingua.2021.103098');
   assert.equal(svc.isValidDoiFormat('10.1016/j.lingua.2021.103098'), true);
@@ -153,8 +153,26 @@ test('SourceVerificationService enforces DOI syntax and gates citation eligibili
   };
 
   assert.equal(svc.isEligibleForCitation(unapproved).eligible, false);
-  assert.equal(svc.isEligibleForCitation({ ...unapproved, userApproved: true }).eligible, true);
-  assert.equal(svc.isEligibleForCitation({ ...unapproved, status: 'NEEDS_REVIEW', userApproved: true }).eligible, false);
+  const metadataOnly = {
+    ...unapproved,
+    identityMatchScore: 1,
+    userApproved: true
+  };
+  assert.equal(svc.isEligibleForCitation(metadataOnly).eligible, false);
+  const evidenceVerified = {
+    ...metadataOnly,
+    evidenceStatus: 'verified' as const,
+    evidenceType: 'full-text' as const,
+    evidenceProvenance: 'server-verified-fulltext' as const,
+    evidenceVerificationMethod: 'exact-normalized-claim-match' as const,
+    evidenceReceiptId: 'server-evidence-receipt-core-services',
+    evidenceQuote: 'Exact full-text quotation supporting this claim.'
+  };
+  assert.equal(svc.isEligibleForCitation(evidenceVerified).eligible, true);
+  assert.equal(svc.isEligibleForCitation({
+    ...evidenceVerified,
+    status: 'NEEDS_REVIEW' as const
+  }).eligible, false);
 });
 
 test('buildAcademicThesisOutline generates structured chapters and Kurdish digits', () => {
