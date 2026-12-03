@@ -8,9 +8,26 @@ export interface VerifiedCitationRecord {
   publisherOrLocation: string;
   language: 'ku' | 'fa' | 'ar' | 'en';
   pageOrNote?: string;
-  verificationOrigin?: 'google_search_grounded' | 'user_verified_library' | 'primary_corpus';
+  verificationOrigin?: 'google_search_grounded' | 'user_verified_library' | 'primary_corpus' | 'openalex_registry' | 'user_supplied_unverified';
+  verificationStatus: 'full_text_verified';
+  citationEligible: true;
+  verificationReceiptId: string;
   footnoteNum?: string;
   verifiedAt: Date;
+}
+
+export interface CitationCandidateRecord {
+  id: string;
+  author: string;
+  year: string;
+  title: string;
+  publisherOrLocation: string;
+  language: 'ku' | 'fa' | 'ar' | 'en';
+  pageOrNote?: string;
+  verificationOrigin?: 'google_search_grounded' | 'user_verified_library' | 'primary_corpus' | 'openalex_registry' | 'user_supplied_unverified';
+  status: 'needs_verification';
+  reason: string;
+  discoveredAt: Date;
 }
 
 export interface RejectedCitationRecord {
@@ -24,7 +41,7 @@ export interface RejectedCitationRecord {
   matchedPattern: string;
   rejectedAt: Date;
   resolved: boolean;
-  alternativeProvided?: VerifiedCitationRecord;
+  alternativeProvided?: CitationCandidateRecord;
 }
 
 export interface TextQualityMetrics {
@@ -45,8 +62,11 @@ export interface TextQualityMetrics {
   providedIn: 'root'
 })
 export class CitationVerificationTrackerService {
-  // Verified citations list
+  // Only sources backed by an explicit full-text verification receipt belong here.
   public readonly verifiedCitations = signal<VerifiedCitationRecord[]>([]);
+
+  // Discovered or manually supplied references remain candidates until verification.
+  public readonly citationCandidates = signal<CitationCandidateRecord[]>([]);
 
   // Rejected citations list triggering alerts
   public readonly rejectedCitations = signal<RejectedCitationRecord[]>([]);
@@ -62,13 +82,11 @@ export class CitationVerificationTrackerService {
     this.rejectedCitations().filter((r) => !r.resolved)
   );
 
-  // Computed: Verification Progress percentage
+  // Progress is zero until at least one source has actually been checked.
   public readonly verificationProgress = computed(() => {
-    const verified = this.verifiedCitations().length;
-    const rejected = this.rejectedCitations().length;
-    const total = verified + rejected;
-    if (total === 0) return 100;
-    return Math.round((verified / total) * 100);
+    const attempted = this.totalAttemptedCount();
+    if (attempted === 0) return 0;
+    return Math.round((this.verifiedCitations().length / attempted) * 100);
   });
 
   // Computed: Real-time Quality Score based on current text
@@ -91,42 +109,50 @@ export class CitationVerificationTrackerService {
     'test author'
   ];
 
-  constructor() {
-    // Initialize with a demo verified citation for immediate high-fidelity visualization
-    this.seedInitialDemoState();
-  }
+  constructor() {}
 
-  private seedInitialDemoState(): void {
-    this.verifiedCitations.set([
-      {
-        id: 'dr_kamal_mazhar_kurdish_history_1985',
-        author: 'د. کەمال مەزهەر ئەحمەد',
-        year: '١٩٨٥',
-        title: 'مێژووی هاوچەرخی کورد و بزووتنەوەی ڕزگاریخوازی',
-        publisherOrLocation: 'بەغدا: دەزگای ڕۆشنبیری و بڵاوکردنەوەی کوردی',
-        language: 'ku',
-        pageOrNote: '٤٥-٤٨',
-        verificationOrigin: 'google_search_grounded',
-        footnoteNum: '١',
-        verifiedAt: new Date()
-      },
-      {
-        id: 'alaaldin_sajjadi_kurdish_literature_1952',
-        author: 'عەلائەدین سەجادی',
-        year: '١٩٥٢',
-        title: 'مێژووی ئەدەبی کوردی',
-        publisherOrLocation: 'بەغدا: چاپخانەی مەعاریف',
-        language: 'ku',
-        pageOrNote: '١١٢',
-        verificationOrigin: 'user_verified_library',
-        footnoteNum: '٢',
-        verifiedAt: new Date()
-      }
-    ]);
+  /**
+   * Discovery and metadata completeness do not prove source identity or claim-level evidence.
+   */
+  public recordCandidate(
+    item: {
+      id?: string;
+      author?: string;
+      year?: string;
+      title?: string;
+      publisherOrLocation?: string;
+      language?: 'ku' | 'fa' | 'ar' | 'en';
+      pageOrNote?: string;
+      verificationOrigin?: 'google_search_grounded' | 'user_verified_library' | 'primary_corpus' | 'openalex_registry' | 'user_supplied_unverified';
+    },
+    reason = 'زانیاریی سەرچاوەکە تەنها کۆکراوەتەوە؛ پشتڕاستکردنەوەی دەقی تەواو و بەڵگەی بانگەشەکە هێشتا نەکراوە.'
+  ): void {
+    const author = item.author || 'نەناسراو';
+    const title = item.title || 'ناونیشانی نادیار';
+    const duplicate = this.citationCandidates().some(
+      candidate => candidate.id === item.id || (candidate.author === author && candidate.title === title)
+    );
+    if (duplicate) return;
+
+    const candidate: CitationCandidateRecord = {
+      id: item.id || `candidate_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      author,
+      year: item.year || 'نادیار',
+      title,
+      publisherOrLocation: item.publisherOrLocation || 'شوێنی بڵاوکردنەوە نادیارە',
+      language: item.language || 'ku',
+      pageOrNote: item.pageOrNote,
+      verificationOrigin: item.verificationOrigin,
+      status: 'needs_verification',
+      reason,
+      discoveredAt: new Date()
+    };
+    this.citationCandidates.update(list => [candidate, ...list]);
+    this.totalAttemptedCount.update(count => count + 1);
   }
 
   /**
-   * Register a verified citation
+   * Legacy metadata-only calls are downgraded to candidates; a full-text receipt is mandatory.
    */
   public recordVerification(
     item: {
@@ -137,29 +163,48 @@ export class CitationVerificationTrackerService {
       publisherOrLocation: string;
       language: 'ku' | 'fa' | 'ar' | 'en';
       pageOrNote?: string;
-      verificationOrigin?: 'google_search_grounded' | 'user_verified_library' | 'primary_corpus';
+      verificationOrigin?: 'google_search_grounded' | 'user_verified_library' | 'primary_corpus' | 'openalex_registry' | 'user_supplied_unverified';
+      verificationStatus?: 'full_text_verified' | 'metadata_verified' | 'unverified';
+      citationEligible?: boolean;
+      verificationReceiptId?: string;
       footnoteNum?: string;
     }
   ): void {
-    const existing = this.verifiedCitations();
-    const isAlreadyPresent = existing.some(
-      (c) => c.author.trim() === item.author.trim() && c.title.trim() === item.title.trim()
-    );
-
-    if (!isAlreadyPresent) {
-      const record: VerifiedCitationRecord = {
-        ...item,
-        verifiedAt: new Date(),
-        verificationOrigin: item.verificationOrigin || 'google_search_grounded'
-      };
-      this.verifiedCitations.update((list) => [record, ...list]);
-      this.totalAttemptedCount.update((c) => c + 1);
+    if (
+      item.verificationStatus !== 'full_text_verified' ||
+      item.citationEligible !== true ||
+      !item.verificationReceiptId?.trim()
+    ) {
+      this.recordCandidate(item, 'زانیاریی بیبلۆگرافی تۆمارکراوە، بەڵام بەڵگەی پشکنینی دەقی تەواو بۆ Citationی شیاو نییە.');
+      return;
     }
+
+    const existing = this.verifiedCitations();
+    const duplicate = existing.some(citation =>
+      citation.id === item.id ||
+      (citation.author.trim() === item.author.trim() && citation.title.trim() === item.title.trim())
+    );
+    if (duplicate) return;
+
+    const record: VerifiedCitationRecord = {
+      id: item.id,
+      author: item.author,
+      year: item.year,
+      title: item.title,
+      publisherOrLocation: item.publisherOrLocation,
+      language: item.language,
+      pageOrNote: item.pageOrNote,
+      verificationOrigin: item.verificationOrigin,
+      verificationStatus: 'full_text_verified',
+      citationEligible: true,
+      verificationReceiptId: item.verificationReceiptId,
+      footnoteNum: item.footnoteNum,
+      verifiedAt: new Date()
+    };
+    this.verifiedCitations.update(list => [record, ...list]);
+    this.totalAttemptedCount.update(count => count + 1);
   }
 
-  /**
-   * Register a rejected fake or incomplete citation and trigger UI alert
-   */
   public recordRejection(
     source: {
       id?: string;
@@ -224,6 +269,9 @@ export class CitationVerificationTrackerService {
   /**
    * User manually resolves a rejected citation by providing a verified alternative
    */
+  /**
+   * Manually supplied metadata resolves the data warning, not the source verification.
+   */
   public resolveRejectionWithAlternative(
     rejectedId: string,
     alternative: {
@@ -240,31 +288,24 @@ export class CitationVerificationTrackerService {
       return { success: false, error: check.reason || 'سەرچاوە پێشکەشکراوەکە ستاندارد نییە' };
     }
 
-    const verifiedRecord: VerifiedCitationRecord = {
-      id: `manual_verified_${Date.now()}`,
+    const candidate: CitationCandidateRecord = {
+      id: `manual_candidate_${Date.now()}`,
       ...alternative,
-      verificationOrigin: 'user_verified_library',
-      verifiedAt: new Date()
+      verificationOrigin: 'user_supplied_unverified',
+      status: 'needs_verification',
+      reason: 'زانیارییەکان بە دەستی بەکارهێنەر زیادکراون؛ هێشتا لە سەرچاوەی سەربەخۆ یان دەقی تەواودا پشتڕاست نەکراونەتەوە.',
+      discoveredAt: new Date()
     };
 
-    // Mark rejection as resolved
-    this.rejectedCitations.update((list) =>
-      list.map((item) =>
-        item.id === rejectedId
-          ? { ...item, resolved: true, alternativeProvided: verifiedRecord }
-          : item
+    this.rejectedCitations.update(list =>
+      list.map(item =>
+        item.id === rejectedId ? { ...item, resolved: true, alternativeProvided: candidate } : item
       )
     );
-
-    // Add to verified list
-    this.verifiedCitations.update((list) => [verifiedRecord, ...list]);
-
+    this.recordCandidate(candidate, candidate.reason);
     return { success: true };
   }
 
-  /**
-   * Dismiss a warning manually
-   */
   public dismissRejection(rejectedId: string): void {
     this.rejectedCitations.update((list) =>
       list.map((item) => (item.id === rejectedId ? { ...item, resolved: true } : item))
@@ -287,11 +328,11 @@ export class CitationVerificationTrackerService {
         totalParagraphs: 0,
         substantiatedParagraphs: 0,
         unsubstantiatedParagraphs: 0,
-        densityPercentage: 100,
-        qualityScore: 100,
-        qualityGrade: 'A+',
-        gradeColor: 'text-emerald-400',
-        statusLabelKurdish: 'دەقی نوێ - ئامادەیە بۆ شیکاری',
+        densityPercentage: 0,
+        qualityScore: 0,
+        qualityGrade: 'D',
+        gradeColor: 'text-slate-400',
+        statusLabelKurdish: 'هیچ دەقێک بۆ پشکنینی بەڵگە بەردەست نییە',
         citationsCount: 0,
         wordsCount: 0,
         ruleFollowed: true
@@ -377,6 +418,7 @@ export class CitationVerificationTrackerService {
    */
   public reset(): void {
     this.verifiedCitations.set([]);
+    this.citationCandidates.set([]);
     this.rejectedCitations.set([]);
     this.totalAttemptedCount.set(0);
     this.currentAnalyzedText.set('');
