@@ -278,7 +278,7 @@ export class BranchWritingEngineService {
             if (!subWriterResult?.academicContentMarkdown) {
               try {
                 const apiRes = await firstValueFrom(
-                  this.http.post<{ success: boolean; result: any; bibliography?: string }>(
+                  this.http.post<{ success: boolean; result: any; bibliography?: string; evidenceReport?: any }>(
                     this.geminiApiUrl('/api/gemini/write-subsection'),
                     streamPayload
                   )
@@ -288,7 +288,8 @@ export class BranchWritingEngineService {
                     academicContentMarkdown: apiRes.result.fullSubSectionMarkdown.trim(),
                     closingParagraph: apiRes.result.lastParagraph || '',
                     executiveSummaryForNext: (apiRes.result.keyFindings || []).join(' | '),
-                    suggestedCitations: []
+                    suggestedCitations: [],
+                    evidenceReport: apiRes.evidenceReport || apiRes.result?.evidenceReport
                   };
                   if (apiRes.bibliography) lastServerBibliography = apiRes.bibliography;
                 }
@@ -372,7 +373,10 @@ export class BranchWritingEngineService {
             branchesCompleted++;
             this.liveProgress.updateProgress(Math.round((branchesCompleted / totalBranches) * 100));
             options.onUpdate?.();
-            this.currentWritingStatus.set(`تەواوبوو: ${chName} / ${axis.code} / لقی ${branch.code} (${words} وشە)`);
+            const evidenceMessage = subWriterResult!.evidenceReport?.message;
+            this.currentWritingStatus.set(evidenceMessage
+              ? `پشکنینی بەڵگەی لقی ${branch.code}: ${evidenceMessage}`
+              : `تەواوبوو: ${chName} / ${axis.code} / لقی ${branch.code} (${words} وشە)`);
 
             if (!options.targetBranchId && branchesCompleted < totalBranches) {
               await new Promise(r => setTimeout(r, 1500));
