@@ -246,7 +246,7 @@ export async function integrateDraftEvidence(params: {
   customSourcesText?: string;
 }): Promise<DraftEvidenceIntegrationResult> {
   // Phase-8 placeholders are not verification receipts. Remove unresolved internal markers before claim matching.
-  const originalMarkdown = params.draftMarkdown.replace(/\\{\\{CITE:[^}]+\\}\\}/gu, '');
+  const originalMarkdown = params.draftMarkdown.replace(/\{\{CITE:[^}]+\}\}/gu, '');
   const selection = extractDraftClaims(originalMarkdown);
   const claims = selection.claims;
   const totalClaimCount = selection.totalCandidateCount;
