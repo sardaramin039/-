@@ -61,7 +61,8 @@ export function createGeminiEvolutionRouter(): Router {
         isLastSubSectionOfChapter, chapterClosingSynthesisGoal, sectionTitle,
         axisCentralArgument, axisIntroBridge, isFirstSubSectionOfAxis, subSection,
         previousClosingParagraph = '', cumulativeChapterMemory, nextSubSectionTitle,
-        verifiedLibrarySourcesText, cachedContentName, academicControls, citationStyle, initialFootnoteNumber = 0
+        verifiedLibrarySourcesText, cachedContentName, academicControls, citationStyle, initialFootnoteNumber = 0,
+        deferEvidenceAudit = false
       } = req.body;
 
       if (!thesisTitle || !subSection) {
@@ -83,7 +84,7 @@ export function createGeminiEvolutionRouter(): Router {
         throw new Error('Gemini بەتاڵ وەڵامی دایەوە؛ تکایە کلیلی سێرڤەر و دۆخی Gemini بپشکنە.');
       }
 
-      const evidence = await integrateDraftEvidence({
+      const evidence = deferEvidenceAudit ? null : await integrateDraftEvidence({
         topic: [thesisTitle, chapterTitle, sectionTitle, subSection.title, discipline].filter(Boolean).join(' | '),
         draftMarkdown: result.fullSubSectionMarkdown,
         citationStyle,
@@ -91,20 +92,20 @@ export function createGeminiEvolutionRouter(): Router {
         customSourcesOnly: academicControls?.customSourcesEnabled === true,
         customSourcesText: String(academicControls?.customSourcesList || '')
       });
-      const integratedResult = {
+      const integratedResult = evidence ? {
         ...result,
         fullSubSectionMarkdown: evidence.markdown,
         evidenceReport: evidence.report
-      };
+      } : result;
       const bibliography = [
         citationManager.buildBibliographySection(),
-        evidence.bibliographyMarkdown
+        evidence?.bibliographyMarkdown || ''
       ].filter(Boolean).join('\n\n');
       const text = integratedResult.fullSubSectionMarkdown;
       res.json({
         success: true,
         result: integratedResult,
-        evidenceReport: evidence.report,
+        evidenceReport: evidence?.report,
         bibliography,
         text,
         content: text,
@@ -162,8 +163,7 @@ export function createGeminiEvolutionRouter(): Router {
         throw new Error('Gemini بەتاڵ وەڵامی دایەوە؛ تکایە کلیلی سێرڤەر و دۆخی Gemini بپشکنە.');
       }
 
-      sendEvent({ status: 'evidence-check', message: 'دەقی نووسراو لەگەڵ سەرچاوەی OpenAlex و دەقی تەواو دەخرێتە پشکنین...' });
-      const evidence = await integrateDraftEvidence({
+      const evidence = deferEvidenceAudit ? null : await integrateDraftEvidence({
         topic: [thesisTitle, chapterTitle, sectionTitle, subSection.title, discipline].filter(Boolean).join(' | '),
         draftMarkdown: result.fullSubSectionMarkdown,
         citationStyle,
@@ -171,21 +171,21 @@ export function createGeminiEvolutionRouter(): Router {
         customSourcesOnly: academicControls?.customSourcesEnabled === true,
         customSourcesText: String(academicControls?.customSourcesList || '')
       });
-      const integratedResult = {
+      const integratedResult = evidence ? {
         ...result,
         fullSubSectionMarkdown: evidence.markdown,
         evidenceReport: evidence.report
-      };
+      } : result;
       const bibliography = [
         citationManager.buildBibliographySection(),
-        evidence.bibliographyMarkdown
+        evidence?.bibliographyMarkdown || ''
       ].filter(Boolean).join('\n\n');
       const text = integratedResult.fullSubSectionMarkdown;
       sendEvent({
         status: 'completed',
         success: true,
         result: integratedResult,
-        evidenceReport: evidence.report,
+        evidenceReport: evidence?.report,
         bibliography,
         text,
         content: text,
@@ -205,6 +205,47 @@ export function createGeminiEvolutionRouter(): Router {
         res.write(`data: ${JSON.stringify({ status: 'failed', code: failure.code })}\n\n`);
         res.end();
       }
+    }
+  });
+
+  router.post('/verify-draft', async (req, res) => {
+    const body = req.body ?? {};
+    const topic = typeof body.topic === 'string' ? body.topic.trim() : '';
+    const draftMarkdown = typeof body.draftMarkdown === 'string' ? body.draftMarkdown : '';
+    const citationStyle = typeof body.citationStyle === 'string' ? body.citationStyle.slice(0, 64) : '';
+
+    if (!topic || topic.length > 500 || !draftMarkdown.trim() || draftMarkdown.length > 100_000) {
+      res.status(400).json({
+        success: false,
+        code: 'INVALID_DRAFT_EVIDENCE_REQUEST',
+        error: 'ناونیشانی بابەت یان دەقی نووسراو بەتاڵە یان لە سنووری ڕێگەپێدراو دەرچووە.'
+      });
+      return;
+    }
+
+    try {
+      const evidence = await integrateDraftEvidence({
+        topic,
+        draftMarkdown,
+        citationStyle,
+        initialFootnoteNumber: Number.isInteger(body.initialFootnoteNumber)
+          ? Math.max(0, Math.min(100_000, body.initialFootnoteNumber))
+          : 0,
+        customSourcesOnly: body.customSourcesOnly === true,
+        customSourcesText: typeof body.customSourcesText === 'string'
+          ? body.customSourcesText.slice(0, 20_000)
+          : ''
+      });
+      res.json({
+        success: true,
+        markdown: evidence.markdown,
+        text: evidence.markdown,
+        bibliographyMarkdown: evidence.bibliographyMarkdown,
+        evidenceReport: evidence.report
+      });
+    } catch (err: unknown) {
+      const failure = getWritingFailure(err);
+      res.status(failure.status).json({ success: false, code: failure.code, error: failure.message });
     }
   });
 
