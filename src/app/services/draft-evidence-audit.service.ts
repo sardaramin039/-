@@ -55,6 +55,13 @@ function unavailableReport(message: string): StreamedEvidenceReport {
 export class DraftEvidenceAuditService {
   private readonly http = inject(HttpClient);
 
+  private apiUrl(path: string): string {
+    if (typeof window !== 'undefined' && window.location.port === '4200') {
+      return `http://${window.location.hostname}:3000${path}`;
+    }
+    return path;
+  }
+
   createSession(initialFootnoteNumber = 0): DraftEvidenceAuditSession {
     return {
       nextFootnoteNumber: Math.max(0, Math.floor(initialFootnoteNumber)),
@@ -68,7 +75,7 @@ export class DraftEvidenceAuditService {
   ): Promise<DraftEvidenceAuditOutcome> {
     try {
       const response = await firstValueFrom(
-        this.http.post<DraftEvidenceAuditResponse>('/api/gemini/verify-draft', {
+        this.http.post<DraftEvidenceAuditResponse>(this.apiUrl('/api/gemini/verify-draft'), {
           ...options,
           initialFootnoteNumber: session.nextFootnoteNumber
         })
