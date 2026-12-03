@@ -6,12 +6,24 @@ export interface ReviewedAxisTitle { id: string; title: string; branches: Review
 export interface ReviewedChapterTitle { id: number; title: string; axes: ReviewedAxisTitle[]; }
 export interface ReviewedManuscriptTitles { title: string; chapters: ReviewedChapterTitle[]; }
 
+export interface StreamedEvidenceReport {
+  status?: 'verified' | 'partial' | 'no_verified_evidence' | 'no_claims' | 'unavailable';
+  attemptedClaimCount?: number;
+  verifiedClaimCount?: number;
+  unverifiedClaimCount?: number;
+  candidateSourceCount?: number;
+  identityVerifiedSourceCount?: number;
+  exactTextMatchCoveragePercentage?: number;
+  message?: string;
+}
+
 export interface StreamedSubWriterResult {
   academicContentMarkdown: string;
   closingParagraph: string;
   executiveSummaryForNext: string;
   suggestedCitations: string[];
   keyConceptsCovered?: string[];
+  evidenceReport?: StreamedEvidenceReport;
 }
 
 export function validateAndApplyReviewedTitles(
@@ -207,7 +219,8 @@ export async function streamSubsectionViaSse(
               academicContentMarkdown: completedText.trim(),
               closingParagraph: parsed.result?.lastParagraph || '',
               executiveSummaryForNext: (parsed.result?.keyFindings || []).join(' | '),
-              suggestedCitations: []
+              suggestedCitations: [],
+              evidenceReport: parsed.evidenceReport || parsed.result?.evidenceReport
             };
             if (parsed.bibliography) bibliography = parsed.bibliography;
           }
