@@ -58,7 +58,7 @@ const passSchema: Schema = {
           pageOrNote: { type: Type.STRING },
           verificationOrigin: {
             type: Type.STRING,
-            enum: ["google_search_grounded", "user_verified_library", "primary_corpus"]
+            enum: ["google_search_grounded", "user_verified_library", "primary_corpus", "openalex_registry", "user_supplied_unverified"]
           },
           category: {
             type: Type.STRING,
@@ -189,69 +189,40 @@ export async function writeCalibratedSubSection(params: {
   const groundedText = searchGroundedResult?.rawText || "";
   const groundedSources = searchGroundedResult?.groundedSources || [];
 
-  // Register OpenAlex, web grounded, and custom sources WITH explicit IDs BEFORE prompt generation
-  const openAlexLines = openAlexWorks.split("\n").filter((l) => l.trim().startsWith("-"));
-  const extractedSources: SourceItem[] = openAlexLines.map((line, idx) => {
+  // Registry hits and web results are discovery leads, not citation-eligible evidence.
+  const openAlexLines = openAlexWorks.split("\n").filter((line) => line.trim().startsWith("-"));
+  const extractedSources: SourceItem[] = openAlexLines.flatMap((line, idx) => {
     const match = line.match(/^-\s*([^(]+)\s*\((\d{4})\)[،,]\s*\*([^*]+)\*[،,]\s*(.+?)(?:[،,]\s*DOI:\s*(.+))?\.?$/);
-    if (match) {
-      return {
-        id: `oa_${idx + 1}`,
-        author: match[1].trim(),
-        year: match[2].trim(),
-        title: match[3].trim(),
-        publisherOrLocation: match[4].trim(),
-        doi: match[5]?.trim(),
-        language: "en" as const,
-        verificationOrigin: "google_search_grounded" as const,
-        category: "article" as const
-      };
-    }
-    return {
+    if (!match) return [];
+    return [{
       id: `oa_${idx + 1}`,
-      author: line.slice(2, 40).trim() || "توێژەری ئەکادیمی",
-      year: line.match(/\b(1[89]\d{2}|20\d{2})\b/)?.[1] || "2024",
-      title: line.slice(2, 120).trim(),
-      publisherOrLocation: "OpenAlex Academic Registry",
+      author: match[1].trim(),
+      year: match[2].trim(),
+      title: match[3].trim(),
+      publisherOrLocation: match[4].trim(),
+      doi: match[5]?.trim(),
       language: "en" as const,
-      verificationOrigin: "google_search_grounded" as const,
+      verificationOrigin: "openalex_registry" as const,
+      verificationStatus: "registry_recorded" as const,
+      citationEligible: false,
       category: "article" as const
-    };
+    }];
   });
 
-  for (const src of extractedSources) params.citationManager.registerSource(src);
-
-  for (let i = 0; i < groundedSources.length; i++) {
-    const ws = groundedSources[i];
-    params.citationManager.registerSource({
-      id: `web_${i + 1}`,
-      author: ws.title || "توێژینەوەی ئەکادیمی",
-      year: "2024",
-      title: ws.title,
-      publisherOrLocation: ws.uri,
-      language: "ku",
-      verificationOrigin: "google_search_grounded"
-    });
-  }
-
-  if (matrixConfig?.customSourcesEnabled && matrixConfig?.customSourcesList?.trim()) {
-    const rawLines = matrixConfig.customSourcesList.split("\n").map((l: string) => l.trim()).filter(Boolean);
-    rawLines.forEach((line: string, idx: number) => {
-      params.citationManager.registerSource({
-        id: `custom_src_${idx + 1}`,
-        author: line.split("(")[0]?.replace(/^\d+[\.\،\-]\s*/, "")?.trim() || line,
-        year: line.match(/\((\d{4})\)/)?.[1] || "2024",
-        title: line,
-        publisherOrLocation: "سەرچاوەی تایبەتی توێژەر",
-        language: "ku",
-        verificationOrigin: "user_verified_library"
-      });
-    });
-  }
-
-  const taggedSourcesBlock = [
-    ...extractedSources.map((s) => `[ID: ${s.id}] ${s.author} (${s.year})، «${s.title}»، ${s.publisherOrLocation}${s.doi ? ` | DOI: ${s.doi}` : ""}`),
-    ...groundedSources.map((ws: any, i: number) => `[ID: web_${i + 1}] ${ws.title} — ${ws.uri}`)
-  ].join("\n");
+  const registryCandidatesBlock = extractedSources
+    .map((item) => `[OpenAlex registry candidate; bibliographic discovery only] ${item.author} (${item.year}), “${item.title}”, ${item.publisherOrLocation}${item.doi ? ` | DOI: ${item.doi}` : ""}`)
+    .join("\n");
+  const webDiscoveryBlock = groundedSources
+    .map((item: any) => `[Google Search discovery lead; not citation-eligible] ${item.title || "Untitled result"} — ${item.uri || "URL not supplied"}${item.snippet ? `\n  ${item.snippet}` : ""}`)
+    .join("\n");
+  const userSuppliedSourcesBlock = matrixConfig?.customSourcesEnabled
+    ? String(matrixConfig.customSourcesList || "").trim()
+    : "";
+  const sourceDiscoveryBlock = [
+    registryCandidatesBlock ? `[OpenAlex registry records — bibliographic discovery only]\n${registryCandidatesBlock}` : "",
+    webDiscoveryBlock ? `[Google Search results — discovery leads only]\n${webDiscoveryBlock}` : "",
+    userSuppliedSourcesBlock ? `[User-supplied reference text — not independently verified]\n${userSuppliedSourcesBlock}` : ""
+  ].filter(Boolean).join("\n\n");
 
   const systemInstruction = `
 ${buildLevelSystemInstruction(params.level, params.thesisTitle, params.discipline)}
@@ -262,8 +233,8 @@ ${IRONCLAD_ACADEMIC_AND_COHESION_LAWS}${autoEvolutionGuardian.getActiveSystemAug
 ${loadAcademicPromptModule(params.discipline || '')}
 یاسای پۆڵایینی شێوازی دەق، وتەی وەرگیراو و پەراوێز:
 - ڕاستەوخۆ دەقی زانستی و پەرەگرافەکانی لقەکە بە زمانی کوردیی فەرمی (سۆرانی) بنووسە بێ هیچ قاڵب و کۆدێکی JSON.
-- هەموو دەقێکی وەرگیراو یان وتەیەکی ڕاستەوخۆ لە سەرچاوەکان دەبێت لەناو کەوانەی دووقۆچی کوردیدا بنووسرێت: «دەقی وەرگیراو» {{CITE:ناسێنەر}}.
-- بۆ هەر بانگەشە یان زانیارییەکی زانستی، تەنها سەرچاوەی پشتڕاستکراو لە لیستی خوارەوە بەکاربهێنە و ڕێک بە تاگی {{CITE:oa_1}} یان {{CITE:SRC_1}} ئاماژەی پێ بکە.
+- تەنها ئەو سەرچاوەیە بە Citation بەکاربهێنە کە ناسێنەری دیاریکراوی هەیە و بەڵگەی تەواوی پشکنراوی بۆ هەیە. ئەگەر سەرچاوەی شیاوی Citation بەردەست نییە، ئەو بانگەشەیە بە نیشانەی پێویستی بە پشتڕاستکردنەوە دیاری بکە و هیچ ئاماژەیەکی ساختە دروست مەکە.
+- تۆمارەکانی OpenAlex، ئەنجامەکانی Google Search و دەقی سەرچاوەی ناردراوی بەکارهێنەر تەنها سەرچاوەی کاندیدن، نەک پشتڕاستکردنەوەی بانگەشە. لەوانەوە تاگی Citation دروست مەکە.
 - ئامانجی کەمترین وشە: بە تەواوی لانیکەم ${targetWords} وشەی پڕ لە شیکردنەوەی مەعریفی بنووسە.
 `;
 
@@ -280,9 +251,9 @@ ${params.nextSubSectionTitle ? `- زەمینەسازی بۆ لقی داهاتو�
 ${matrixDirectives ? `\n[کۆنتڕۆڵە تایبەتە ئەکادیمییە چالاکەکان]:\n${matrixDirectives}\n` : ""}
 ${getDomainSpecificDirectives(params.thesisTitle + " " + params.subSection.title, params.discipline || "")}
 [سەرچاوە و بەڵگە ڕاستەقینە دۆزراوەکان — بە وردی تاگی IDـەکان بەکاربهێنە]:
-${taggedSourcesBlock || openAlexWorks || ""}
+${sourceDiscoveryBlock || "هیچ تۆمارێکی دۆزراوەیەک بەردەست نییە."}
 ${groundedText || ""}
-${params.verifiedLibrarySourcesText ? `\n[سەرچاوە پشتڕاستکراوەکانی کتێبخانە و OpenAlex/Crossref]:\n${params.verifiedLibrarySourcesText}` : ""}
+${params.verifiedLibrarySourcesText ? `\n[دەقی سەرچاوەکانی کتێبخانەی پەسەندکراوی بەکارهێنەر، تەنها ئەگەر پێشتر پشتڕاستکراوەتەوە]:\n${params.verifiedLibrarySourcesText}` : ""}
 `;
 
   params.onLiveProgress?.(branchHeader, 0, `دەستکرا بە نووسینی لقی «${params.subSection.title}»...`);
@@ -422,13 +393,16 @@ ${params.verifiedLibrarySourcesText ? `\n[سەرچاوە پشتڕاستکراو�
     }
   }
 
-  // STEP 4: Format citations across all registered grounded, OpenAlex, and custom sources
-  const { cleanMarkdown, footnotesBlock } = params.citationManager.registerAndFormatCitations(
+  // STEP 4: Only full-text-verified and explicitly eligible sources may become formatted citations.
+  const { cleanMarkdown, footnotesBlock, unresolvedCitationCount } = params.citationManager.registerAndFormatCitations(
     combinedProse,
     extractedSources
   );
+  const unresolvedCitationNotice = unresolvedCitationCount > 0
+    ? `\n\n> ⚠️ ${unresolvedCitationCount} ئاماژەی سەرچاوە هێشتا پشتڕاست نەکراوەتەوە؛ نیشانەکانیان پارێزراون و نابێت وەک Citationی تەواو پێشکەش بکرێن.`
+    : "";
 
-  const finalSubSectionMarkdown = `${branchHeader}${cleanMarkdown.trim()}${footnotesBlock ? `\n${footnotesBlock}` : ""}`;
+  const finalSubSectionMarkdown = `${branchHeader}${cleanMarkdown.trim()}${footnotesBlock ? `\n${footnotesBlock}` : ""}${unresolvedCitationNotice}`;
   const finalWordCount = countWords(cleanMarkdown);
   const allFinalParagraphs = cleanMarkdown.split(/\n\s*\n/).filter(Boolean);
   const finalLastParagraph = allFinalParagraphs[allFinalParagraphs.length - 1] || "";
