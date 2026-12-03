@@ -205,7 +205,7 @@ export class SourceVerificationService {
       const familyName = (value: string): string => {
         const beforeComma = value.split(',')[0] || value;
         const tokens = beforeComma.normalize('NFKC').toLocaleLowerCase()
-          .replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().split(/\\s+/).filter(token => token.length > 1);
+          .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/).filter(token => token.length > 1);
         return tokens[tokens.length - 1] || '';
       };
       const expectedFamilyName = familyName(suppliedAuthor);
