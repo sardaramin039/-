@@ -178,21 +178,21 @@ async function discoverCandidates(
 
 function extractDraftClaims(markdown: string): { claims: string[]; totalCandidateCount: number } {
   const body = markdown
-    .replace(/```[\\s\\S]*?```/gu, ' ')
-    .replace(/^\\s{0,3}#{1,6}\\s.*$/gmu, ' ')
-    .replace(/^\\s*>\\s?/gmu, ' ')
-    .replace(/\\s+/gu, ' ')
+    .replace(/```[\s\S]*?```/gu, ' ')
+    .replace(/^\s{0,3}#{1,6}\s.*$/gmu, ' ')
+    .replace(/^\s*>\s?/gmu, ' ')
+    .replace(/\s+/gu, ' ')
     .trim();
-  const sentences = body.split(/(?<=[.!?؟؛…])\\s+/u);
+  const sentences = body.split(/(?<=[.!?؟؛…])\s+/u);
   const seen = new Set<string>();
   const claims: string[] = [];
   let totalCandidateCount = 0;
 
   for (const sentence of sentences) {
     const claim = sentence.trim();
-    const wordCount = claim.split(/\\s+/u).filter(Boolean).length;
+    const wordCount = claim.split(/\s+/u).filter(Boolean).length;
     if (claim.length < 45 || claim.length > 500 || wordCount < 6 || wordCount > 60) continue;
-    if (/\\{\\{CITE:|https?:\\/\\/|10\\.\\d{4,9}\\//iu.test(claim)) continue;
+    if (/\{\{CITE:|https?:\/\/|10\.\d{4,9}\//iu.test(claim)) continue;
     const key = claim.normalize('NFKC').toLocaleLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
