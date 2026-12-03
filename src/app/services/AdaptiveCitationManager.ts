@@ -10,7 +10,10 @@ export interface SourceItem {
   publisherOrLocation: string;
   language: 'ku' | 'fa' | 'ar' | 'en';
   pageOrNote?: string;
-  verificationOrigin?: 'google_search_grounded' | 'user_verified_library' | 'primary_corpus';
+  verificationOrigin?: 'google_search_grounded' | 'user_verified_library' | 'primary_corpus' | 'openalex_registry' | 'user_supplied_unverified';
+  verificationStatus?: 'unverified' | 'metadata_verified' | 'full_text_verified';
+  citationEligible?: boolean;
+  verificationReceiptId?: string;
 }
 
 export class AdaptiveCitationManager {
@@ -101,30 +104,37 @@ export class AdaptiveCitationManager {
     for (const src of sources || []) {
       const tagRegex = new RegExp(`\\{\\{CITE:${src.id}\\}\\}`, 'g');
 
-      // پشکنینی ڕاستگۆیی و نەبوونی وشەی قەدەغەکراو لە سەرچاوەکە
       const authCheck = this.isAuthenticSource(src);
       if (!authCheck.valid) {
-        // تۆمارکردنی ئاگاداری ڕەتکردنەوە لە سیستمەکە بۆ ئاگادارکردنەوەی بەکارهێنەر لە UI
         if (this.tracker) {
           this.tracker.recordRejection(
             src,
-            authCheck.reason || 'سەرچاوەی ساختە یان نادروست ڕەتکرایەوە',
-            authCheck.pattern || 'banned_pattern'
+            authCheck.reason || 'زانیاریی سەرچاوە ناتەواوە',
+            authCheck.pattern || 'incomplete_metadata'
           );
         }
-        text = text.replace(tagRegex, '');
+        text = text.replace(tagRegex, `[سەرچاوەی نادروست: ${src.id}]`);
+        continue;
+      }
+
+      const citationEligible =
+        src.citationEligible === true &&
+        src.verificationStatus === 'full_text_verified' &&
+        Boolean(src.verificationReceiptId?.trim());
+      if (!citationEligible) {
+        this.tracker?.recordCandidate(
+          src,
+          'سەرچاوەکە metadata ـی هەیە، بەڵام پشتڕاستکردنەوەی دەقی تەواو و بەڵگەی بانگەشەکە پێشکەش نەکراوە.'
+        );
+        text = text.replace(tagRegex, `[پێویستی بە پشتڕاستکردنەوەی سەرچاوە: ${src.id}]`);
         continue;
       }
 
       const key = this.makeKey(src.author, src.title);
       const existedBefore = this.sourcesMap.has(key);
-
-      if (!existedBefore) {
-        this.sourcesMap.set(key, { ...src, id: key });
-      }
+      if (!existedBefore) this.sourcesMap.set(key, { ...src, id: key });
 
       let assignedFootnoteNum: string | undefined;
-
       if (mode === 'simple_list') {
         text = text.replace(tagRegex, ` (${src.author}، ${src.year})`);
       } else {
@@ -139,22 +149,23 @@ export class AdaptiveCitationManager {
         localFootnotes.push(fnLine);
       }
 
-      // تۆمارکردنی سەرچاوەی پشتڕاستکراو لە ترێکەری سیستم بۆ شریتی پێشکەوتن و لیستی زیندوو
-      if (this.tracker) {
-        this.tracker.recordVerification({
-          ...src,
-          footnoteNum: assignedFootnoteNum,
-          verificationOrigin: src.verificationOrigin || 'google_search_grounded'
-        });
-      }
+      this.tracker?.recordVerification({
+        ...src,
+        verificationStatus: 'full_text_verified',
+        citationEligible: true,
+        verificationReceiptId: src.verificationReceiptId,
+        footnoteNum: assignedFootnoteNum
+      });
     }
 
-    // پاککردنەوەی هەر تاگێکی زیادە ئەگەر مابێتەوە
-    text = text.replace(/\{\{CITE:[^}]+\}\}/g, '');
+    // Unknown or ineligible markers remain visible as explicit verification warnings.
+    text = text.replace(/\\{\\{CITE:([^}]+)\\}\\}/g, (_marker, id: string) =>
+      `[پێویستی بە پشتڕاستکردنەوەی سەرچاوە: ${id.trim()}]`
+    );
 
     const footnotesBlock =
       localFootnotes.length > 0
-        ? `\n\n---\n**پەراوێز و سەرچاوە پشتڕاستکراوەکان:**\n` + localFootnotes.join('\n')
+        ? `\\n\\n---\\n**پەراوێز و سەرچاوە بەکارهاتووەکان:**\\n` + localFootnotes.join('\\n')
         : '';
 
     // نوێکردنەوەی دەقی شیکاریکراو لە ترێکەر بۆ هەژمارکردنی Quality Score
