@@ -93,10 +93,27 @@ export class SourceVerificationService {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          let migrated = false;
+          const sources = parsed.map((item: VerifiedAcademicSource) => {
+            if (item?.status !== 'VERIFIED') return item;
+            const score = typeof item.identityMatchScore === 'number' ? item.identityMatchScore : 0;
+            if (score >= MINIMUM_TITLE_MATCH_SCORE) return item;
+
+            migrated = true;
+            return {
+              ...item,
+              status: 'NEEDS_REVIEW' as const,
+              userApproved: false,
+              failureReason: 'ئەم تۆمارە لە وەشانی پێشووی سیستەمدا بەبێ پشکنینی هاوتاییی ناونیشان هەڵگیراوە؛ پێویستە لەگەڵ Crossref یان OpenAlex دووبارە بپشکنرێت.'
+            };
+          });
+          if (migrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(sources));
+          return sources;
+        }
       }
     } catch (e) {
-      console.warn('Failed to parse verified sources from storage:', e);
+      console.warn('Failed to parse or migrate verified sources from storage:', e);
     }
     return [];
   }
