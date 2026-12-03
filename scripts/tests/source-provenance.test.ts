@@ -198,6 +198,47 @@ function openAlexItem(overrides: Record<string, unknown> = {}) {
   };
 }
 
+test('legacy cached VERIFIED rows without identity scores are downgraded and persisted for review', () => {
+  const runtime = globalThis as any;
+  const previousWindow = runtime.window;
+  const previousStorage = runtime.localStorage;
+  const storage = new Map<string, string>();
+  runtime.window = {};
+  runtime.localStorage = {
+    getItem: (key: string) => storage.get(key) || null,
+    setItem: (key: string, value: string) => storage.set(key, String(value)),
+    removeItem: (key: string) => storage.delete(key),
+    clear: () => storage.clear()
+  };
+
+  try {
+    storage.set('MAM_VERIFIED_ACADEMIC_SOURCES', JSON.stringify([{
+      id: 'legacy-verified',
+      title: 'Legacy Source Title',
+      authors: ['Legacy Author'],
+      year: 2020,
+      venue: 'Legacy Journal',
+      url: '',
+      provider: 'crossref',
+      retrievalTime: '2025-01-01T00:00:00.000Z',
+      status: 'VERIFIED',
+      userApproved: true
+    }]));
+
+    const service = new SourceVerificationService();
+    assert.equal(service.sources()[0]?.status, 'NEEDS_REVIEW');
+    assert.equal(service.sources()[0]?.userApproved, false);
+    assert.match(service.sources()[0]?.failureReason || '', /وەشانی پێشووی/);
+    const persisted = JSON.parse(storage.get('MAM_VERIFIED_ACADEMIC_SOURCES') || '[]');
+    assert.equal(persisted[0]?.status, 'NEEDS_REVIEW');
+  } finally {
+    if (previousWindow === undefined) delete runtime.window;
+    else runtime.window = previousWindow;
+    if (previousStorage === undefined) delete runtime.localStorage;
+    else runtime.localStorage = previousStorage;
+  }
+});
+
 test('bibliographic title similarity normalizes punctuation but rejects unrelated titles', () => {
   assert.equal(calculateTitleSimilarity(
     'A Reliable Study: Academic Methods',
