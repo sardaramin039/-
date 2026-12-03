@@ -1,5 +1,12 @@
 import { AcademicLevel, LEVEL_PROFILES, normalizeKurdishAcademicProse } from "./LevelProfiles";
 
+export type SourceVerificationStatus =
+  | "discovery_lead"
+  | "registry_recorded"
+  | "user_supplied_unverified"
+  | "metadata_verified"
+  | "full_text_verified";
+
 export interface SourceItem {
   id: string;
   author: string;
@@ -13,7 +20,11 @@ export interface SourceItem {
   publicationPlace?: string;
   publisher?: string;
   category?: "primary" | "book" | "thesis" | "journal" | "article";
-  verificationOrigin?: "google_search_grounded" | "user_verified_library" | "primary_corpus";
+  verificationOrigin?: "google_search_grounded" | "user_verified_library" | "primary_corpus" | "openalex_registry" | "user_supplied_unverified";
+  verificationStatus?: SourceVerificationStatus;
+  citationEligible?: boolean;
+  verificationReceiptId?: string;
+  sourceUrl?: string;
   doi?: string;
   isbn?: string;
   issn?: string;
@@ -59,19 +70,25 @@ export class AdaptiveCitationManager {
     return `${author.trim()}_${title.trim()}`.toLowerCase().replace(/\s+/g, "_");
   }
 
-  private isAuthenticSource(src: SourceItem): boolean {
-    if (!src || !src.author || !src.title || !src.year) return false;
+  private hasCompleteMetadata(src: SourceItem): boolean {
+    if (!src || !src.author || !src.title || !src.year || !src.publisherOrLocation) return false;
     const combined = `${src.author} ${src.title} ${src.publisherOrLocation}`.toLowerCase();
     for (const pattern of this.BANNED_FAKE_PATTERNS) {
       if (combined.includes(pattern.toLowerCase())) return false;
     }
-    const cleanYear = src.year.replace(/[^\d٠-٩]/g, "");
-    if (cleanYear.length < 3) return false;
-    return src.author.trim().length >= 3 && src.title.trim().length >= 3;
+    const cleanYear = src.year.replace(/[^0-9٠-٩]/g, "");
+    return cleanYear.length >= 3 && src.author.trim().length >= 3 && src.title.trim().length >= 3;
+  }
+
+  private isCitationEligibleSource(src: SourceItem): boolean {
+    return this.hasCompleteMetadata(src) &&
+      src.citationEligible === true &&
+      src.verificationStatus === "full_text_verified" &&
+      Boolean(src.verificationReceiptId?.trim());
   }
 
   public registerSource(src: SourceItem): void {
-    if (!this.isAuthenticSource(src)) return;
+    if (!this.isCitationEligibleSource(src)) return;
     const key = this.makeKey(src.author, src.title);
     const stored = this.sourcesMap.get(key) || { ...src, id: key };
     if (!this.sourcesMap.has(key)) this.sourcesMap.set(key, stored);
@@ -86,7 +103,7 @@ export class AdaptiveCitationManager {
   public registerAndFormatCitations(
     rawMarkdown: string,
     sources: SourceItem[]
-  ): { cleanMarkdown: string; footnotesBlock: string } {
+  ): { cleanMarkdown: string; footnotesBlock: string; unresolvedCitationCount: number } {
     const mode = LEVEL_PROFILES[this.level].citationMode;
     const style = (this.citationStyle || "").toLowerCase().replace(/[^a-z0-9]/g, "");
     const styleIsExplicit = ["apa", "apa7", "mla", "mla9", "harvard", "ieee", "chicago", "chicagoturabian"].includes(style);
@@ -99,24 +116,21 @@ export class AdaptiveCitationManager {
     const localFootnotes: string[] = [];
     const sourcesById = new Map<string, SourceItem>(this.rawIdMap);
     for (const source of sources || []) {
-      if (!this.isAuthenticSource(source)) continue;
+      if (!this.isCitationEligibleSource(source)) continue;
       this.registerSource(source);
       if (source.id) sourcesById.set(source.id.trim().toLowerCase(), source);
       sourcesById.set(this.makeKey(source.author, source.title), source);
     }
-    const orderedSources = Array.from(this.sourcesMap.values());
     let sectionLastCitedKey: string | null = null;
+    let unresolvedCitationCount = 0;
 
     text = text.replace(/\{\{CITE:([^}]+)\}\}/g, (_citation, sourceId: string) => {
       const cleanId = (sourceId || "").trim().toLowerCase();
-      let src = sourcesById.get(cleanId);
+      const src = sourcesById.get(cleanId);
       if (!src) {
-        const numMatch = cleanId.match(/(\d+)$/);
-        if (numMatch && orderedSources[Number(numMatch[1]) - 1]) {
-          src = orderedSources[Number(numMatch[1]) - 1];
-        }
+        unresolvedCitationCount += 1;
+        return _citation;
       }
-      if (!src) return "";
 
       const key = this.makeKey(src.author, src.title);
       if (!this.sourcesMap.has(key)) this.sourcesMap.set(key, { ...src, id: key });
@@ -163,7 +177,7 @@ export class AdaptiveCitationManager {
         ? `\n\n---\n**پەراوێز و سەرچاوەکان:**\n` + localFootnotes.join("\n")
         : "";
 
-    return { cleanMarkdown: text, footnotesBlock };
+    return { cleanMarkdown: text, footnotesBlock, unresolvedCitationCount };
   }
 
   public buildBibliographySection(): string {

@@ -7,8 +7,10 @@ import { createResearchProjectStateRouter } from './routes/research-project-stat
 import { createPlagiarismRouter } from './routes/plagiarism.routes';
 import { createAcademicSearchIntegrationsRouter } from './routes/academic-search-integrations.routes';
 import { createDefenseRehearsalRouter } from './routes/defense-rehearsal.routes';
+import { createEvidenceIntelligenceRouter } from './routes/evidence-intelligence.routes';
 import { academicRouter as modularAcademicRouter } from '../routes/academic.router';
-import { geminiApiKeyCheckMiddleware } from './middleware/security.middleware';
+import { geminiApiKeyCheckMiddleware, promptSanitizerMiddleware } from './middleware/security.middleware';
+import { authenticatedRateLimiterMiddleware } from './middleware/rate-limiter.middleware';
 import { optionalAuth, requireAuth } from '../middleware/auth';
 import { apiConfigService } from './services/api-config.service';
 import { getGeminiClient } from './services/gemini.service';
@@ -56,6 +58,13 @@ app.use('/api/usage', createUsageQuotaRouter());
 app.use('/api/workspace', requireAuth, createResearchProjectStateRouter(getGeminiClient));
 app.use('/api/defense-rehearsal', requireAuth, createDefenseRehearsalRouter());
 app.use('/api/scholarly', modularAcademicRouter);
+app.use(
+  '/api/scholarly-evidence',
+  promptSanitizerMiddleware,
+  authenticatedRateLimiterMiddleware,
+  geminiApiKeyCheckMiddleware,
+  createEvidenceIntelligenceRouter(getGeminiClient)
+);
 app.use('/api/gemini/write-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
 app.use('/api/gemini/stream-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
 app.use('/api/gemini', createGeminiEvolutionRouter());

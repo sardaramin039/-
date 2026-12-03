@@ -5,7 +5,9 @@ import {
   cleanDoiValue,
   isValidDoiString,
   fetchCrossrefVerification,
-  fetchOpenAlexVerification
+  fetchOpenAlexVerification,
+  calculateTitleSimilarity,
+  MINIMUM_TITLE_MATCH_SCORE
 } from './source-verification-providers.helper';
 
 export type SourceVerificationStatus = 'VERIFIED' | 'NEEDS_REVIEW' | 'FAILED';
@@ -23,9 +25,16 @@ export interface VerifiedAcademicSource {
   retrievalTime: string;
   status: SourceVerificationStatus;
   userApproved: boolean;
+  identityMatchScore?: number;
   failureReason?: string;
   claimText?: string;
   evidenceSnippet?: string;
+  evidenceStatus?: 'verified' | 'unverified' | 'not_available';
+  evidenceType?: 'abstract' | 'snippet' | 'full-text';
+  evidenceProvenance?: 'server-verified-fulltext' | 'user-supplied-content' | 'unknown';
+  evidenceVerificationMethod?: 'exact-normalized-claim-match';
+  evidenceReceiptId?: string;
+  evidenceQuote?: string;
   pageNumber?: string | number;
   sourceType?: string;
   citationCount?: number;
@@ -69,8 +78,8 @@ export class SourceVerificationService {
   });
 
   public readonly totalCount = computed(() => this.sources().length);
-  public readonly verifiedCount = computed(() => this.sources().filter(s => s.status === 'VERIFIED').length);
-  public readonly approvedCount = computed(() => this.sources().filter(s => s.status === 'VERIFIED' && s.userApproved).length);
+  public readonly verifiedCount = computed(() => this.sources().filter(s => this.hasVerifiedBibliographicIdentity(s)).length);
+  public readonly approvedCount = computed(() => this.sources().filter(s => this.hasVerifiedBibliographicIdentity(s) && s.userApproved).length);
   public readonly needsReviewCount = computed(() => this.sources().filter(s => s.status === 'NEEDS_REVIEW').length);
   public readonly failedCount = computed(() => this.sources().filter(s => s.status === 'FAILED').length);
 
@@ -90,12 +99,47 @@ export class SourceVerificationService {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          let migrated = false;
+          const sources = parsed.map((item: VerifiedAcademicSource) => {
+            if (item?.status !== 'VERIFIED') return item;
+            const score = typeof item.identityMatchScore === 'number' ? item.identityMatchScore : 0;
+            if (score >= MINIMUM_TITLE_MATCH_SCORE) return item;
+
+            migrated = true;
+            return {
+              ...item,
+              status: 'NEEDS_REVIEW' as const,
+              userApproved: false,
+              failureReason: 'ئەم تۆمارە لە وەشانی پێشووی سیستەمدا بەبێ پشکنینی هاوتاییی ناونیشان هەڵگیراوە؛ پێویستە لەگەڵ Crossref یان OpenAlex دووبارە بپشکنرێت.'
+            };
+          });
+          if (migrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(sources));
+          return sources;
+        }
       }
     } catch (e) {
-      console.warn('Failed to parse verified sources from storage:', e);
+      console.warn('Failed to parse or migrate verified sources from storage:', e);
     }
     return [];
+  }
+
+  private hasVerifiedBibliographicIdentity(source: VerifiedAcademicSource): boolean {
+    return source.status === 'VERIFIED' &&
+      typeof source.identityMatchScore === 'number' &&
+      Number.isFinite(source.identityMatchScore) &&
+      source.identityMatchScore >= MINIMUM_TITLE_MATCH_SCORE;
+  }
+
+  private hasServerVerifiedClaimEvidence(source: VerifiedAcademicSource): boolean {
+    return source.evidenceStatus === 'verified' &&
+      source.evidenceType === 'full-text' &&
+      source.evidenceProvenance === 'server-verified-fulltext' &&
+      source.evidenceVerificationMethod === 'exact-normalized-claim-match' &&
+      typeof source.evidenceReceiptId === 'string' &&
+      source.evidenceReceiptId.trim().length > 0 &&
+      typeof source.evidenceQuote === 'string' &&
+      source.evidenceQuote.trim().length >= 10;
   }
 
   private saveToStorage(items: VerifiedAcademicSource[]): void {
@@ -124,10 +168,10 @@ export class SourceVerificationService {
         claimText: s.claimText,
         evidenceText: s.evidenceSnippet,
         pageNumber: s.pageNumber,
-        identityStatus: s.status === 'VERIFIED' ? 'verified' as const : 'unverified' as const,
+        identityStatus: this.hasVerifiedBibliographicIdentity(s) ? 'verified' as const : 'unverified' as const,
         evidenceStatus: s.evidenceSnippet ? 'verified' as const : 'not_available' as const,
-        citationEligible: s.status === 'VERIFIED' && s.userApproved,
-        isVerified: s.status === 'VERIFIED' && s.userApproved,
+        citationEligible: this.hasVerifiedBibliographicIdentity(s) && s.userApproved && this.hasServerVerifiedClaimEvidence(s),
+        isVerified: this.hasVerifiedBibliographicIdentity(s) && s.userApproved,
         createdAt: { seconds: Math.floor(Date.now() / 1000) }
       }));
       if (this.dataService?.sourcesList) {
@@ -167,7 +211,11 @@ export class SourceVerificationService {
       return openAlexResult;
     }
 
-    const bestResult = crossrefResult.authors.length >= openAlexResult.authors.length ? crossrefResult : openAlexResult;
+    const crossrefScore = crossrefResult.identityMatchScore ?? 0;
+    const openAlexScore = openAlexResult.identityMatchScore ?? 0;
+    const bestResult = crossrefScore === openAlexScore
+      ? (crossrefResult.authors.length >= openAlexResult.authors.length ? crossrefResult : openAlexResult)
+      : (crossrefScore > openAlexScore ? crossrefResult : openAlexResult);
     this.addOrUpdateSource(bestResult);
     return bestResult;
   }
@@ -184,24 +232,51 @@ export class SourceVerificationService {
     pageNumber?: string | number;
   }): Promise<VerifiedAcademicSource> {
     const rawDoi = input.doi?.trim();
-    if (rawDoi && this.isValidDoiFormat(rawDoi)) {
-      const verified = await this.verifySource(rawDoi);
-      if (input.claimText) verified.claimText = input.claimText;
-      if (input.evidenceSnippet) verified.evidenceSnippet = input.evidenceSnippet;
-      if (input.pageNumber) verified.pageNumber = input.pageNumber;
-      this.addOrUpdateSource(verified);
-      return verified;
+    const lookup = rawDoi && this.isValidDoiFormat(rawDoi) ? rawDoi : input.title.trim();
+    const verified = await this.verifySource(lookup);
+    const mismatches: string[] = [];
+
+    const titleScore = calculateTitleSimilarity(input.title, verified.title);
+    if (titleScore < MINIMUM_TITLE_MATCH_SCORE) {
+      mismatches.push('ناونیشانی سەرچاوەی پێشکەشکراو لەگەڵ تۆماری داتابەیسەکە ناگونجێت');
     }
 
-    const searchQuery = `${input.title} ${input.author || input.authors?.[0] || ''}`.trim();
-    const verified = await this.verifySource(searchQuery);
+    const suppliedAuthor = input.author?.trim() || input.authors?.[0]?.trim();
+    if (suppliedAuthor && verified.authors.length > 0) {
+      const familyName = (value: string): string => {
+        const beforeComma = value.split(',')[0] || value;
+        const tokens = beforeComma.normalize('NFKC').toLocaleLowerCase()
+          .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/).filter(token => token.length > 1);
+        return tokens[tokens.length - 1] || '';
+      };
+      const expectedFamilyName = familyName(suppliedAuthor);
+      const providerFamilyNames = verified.authors.map(familyName).filter(Boolean);
+      if (!expectedFamilyName || !providerFamilyNames.includes(expectedFamilyName)) {
+        mismatches.push('ناوی نووسەری سەرچاوەی پێشکەشکراو لەگەڵ تۆماری داتابەیسەکە ناگونجێت');
+      }
+    } else if (suppliedAuthor && verified.authors.length === 0) {
+      mismatches.push('ناوی نووسەر لە تۆماری داتابەیسەکەدا پشتڕاست نەکراوەتەوە');
+    }
+
+    if (input.year !== undefined && String(input.year).trim()) {
+      const requestedYear = String(input.year).replace(/[^0-9٠-٩]/g, '');
+      const providerYear = String(verified.year).replace(/[^0-9٠-٩]/g, '');
+      if (!requestedYear || !providerYear || requestedYear !== providerYear) {
+        mismatches.push('ساڵی چاپی سەرچاوەی پێشکەشکراو لەگەڵ تۆماری داتابەیسەکە ناگونجێت');
+      }
+    }
+
     if (input.claimText) verified.claimText = input.claimText;
     if (input.evidenceSnippet) verified.evidenceSnippet = input.evidenceSnippet;
     if (input.pageNumber) verified.pageNumber = input.pageNumber;
+    verified.identityMatchScore = Math.min(verified.identityMatchScore ?? 0, titleScore);
 
-    if (verified.status === 'FAILED') {
+    if (verified.status === 'FAILED' || mismatches.length > 0) {
       verified.status = 'NEEDS_REVIEW';
-      verified.failureReason = 'ئەم سەرچاوەیە نەتوانرا لە ڕێگەی داتابەیسی دەرەکی (Crossref / OpenAlex) پشتڕاست بکرێتەوە. تکایە DOI یان لینکێکی فەرمیی بدەیتێ تا پەسەند بکرێت.';
+      verified.userApproved = false;
+      verified.failureReason = mismatches.length > 0
+        ? `ناسنامەی سەرچاوەکە لەگەڵ زانیاریی پێشکەشکراو ناگونجێت: ${mismatches.join('؛ ')}. تکایە خۆت پێداچوونەوەی بکە.`
+        : 'سەرچاوەکە لە داتابەیسی دەرەکی بە شێوەی پێویست نەدۆزرایەوە. تکایە DOI یان لینکێکی فەرمی دابین بکە.';
     }
 
     this.addOrUpdateSource(verified);
@@ -225,12 +300,12 @@ export class SourceVerificationService {
 
     this.sources.update(prev => prev.map(s => {
       if (s.id !== id) return s;
-      if (s.status !== 'VERIFIED') {
+      if (!this.hasVerifiedBibliographicIdentity(s)) {
         message = 'تەنها سەرچاوەی VERIFIED دەتوانرێت پەسەند بکرێت. تکایە سەرەتا دڵنیابە لە دروستیی زانیارییەکانی سەرچاوەکە.';
         return s;
       }
       success = true;
-      message = 'سەرچاوەکە بە سەرکەوتوویی پەسەندکرا و شیاوە بۆ بەکارهێنان لە تێزدا.';
+      message = 'زانیاریی ناسنامەی بیبلۆگرافیی سەرچاوەکە هاوتا و پەسەندکرا؛ ئەمە بەڵگەی پەیوەندیی ناوەڕۆکی سەرچاوەکە بە بانگەشەکە نییە.';
       return { ...s, userApproved: true };
     }));
 
@@ -275,11 +350,11 @@ export class SourceVerificationService {
     );
     const target = match || source;
 
-    if (target.status !== 'VERIFIED') {
+    if (!this.hasVerifiedBibliographicIdentity(target)) {
       return {
         eligible: false,
         source: target,
-        reason: target.failureReason || 'ئەم سەرچاوەیە هێشتا بە تەواوی لەلایەن Crossref یان OpenAlex نەسەلمێندراوە (Status: ' + (target.status || 'UNVERIFIED') + ').'
+        reason: target.failureReason || 'هاوتاییی ناسنامەی بیبلۆگرافیی ئەم سەرچاوەیە لە Crossref/OpenAlex بە پێوەری پێویست پشتڕاست نەکراوەتەوە.'
       };
     }
     if (!target.userApproved) {
@@ -287,6 +362,13 @@ export class SourceVerificationService {
         eligible: false,
         source: target,
         reason: 'ئەم سەرچاوەیە پشتڕاستکراوەتەوە بەڵام هێشتا لە لایەن بەکارهێنەرەوە پەسەند (Approved) نەکراوە.'
+      };
+    }
+    if (!this.hasServerVerifiedClaimEvidence(target)) {
+      return {
+        eligible: false,
+        source: target,
+        reason: 'ناسنامەی بیبلۆگرافی پشکنراوە، بەڵام بەڵگەی دەقی تەواو و پەیوەندیی ڕاستەوخۆی بە بانگەشەکە لەلایەن سێرڤەرەوە پشتڕاست نەکراوەتەوە. پەراوێزێکی Verified دروست ناکرێت.'
       };
     }
     if (!target.title?.trim() || !target.authors?.length) {
@@ -312,19 +394,19 @@ export class SourceVerificationService {
 
   public validateForExport(chapters: Array<{ title: string; content: string }>): { valid: boolean; errors: string[] } {
     const errors: string[] = [];
-    const unapprovedSources = this.sources().filter(s => s.status !== 'VERIFIED' || !s.userApproved);
+    const unapprovedSources = this.sources().filter(s => !this.hasVerifiedBibliographicIdentity(s) || !s.userApproved || !this.hasServerVerifiedClaimEvidence(s));
     const contentAll = chapters.map(c => c.content).join('\n\n');
 
     for (const unapproved of unapprovedSources) {
       const author = unapproved.authors?.[0] || unapproved.title;
       if (author && author.length > 3 && contentAll.includes(author)) {
-        errors.push(`سەرچاوەی ناپەسەندکراو یان نەسەلمێندراو «${author}» لە دەقی تێزدا هاتووە. پێویستە لە Crossref/OpenAlex پشتڕاست بکرێتەوە.`);
+        errors.push(`سەرچاوەی «${author}» لە دەقی تێزدا هاتووە، بەڵام یان ناسنامەکەی/پەسەندکردنەکەی ناتەواوە یان بەڵگەی دەقی تەواوی پشتیوانیی بانگەشەکە نییە.`);
       }
     }
 
-    const approved = this.sources().filter(s => s.status === 'VERIFIED' && s.userApproved);
+    const approved = this.sources().filter(s => this.hasVerifiedBibliographicIdentity(s) && s.userApproved && this.hasServerVerifiedClaimEvidence(s));
     if (approved.length === 0 && contentAll.includes('(')) {
-      errors.push('هیچ سەرچاوەیەکی سەلـمێندراوی پەسەندکراو (VERIFIED & Approved) لە سیستەمدا نییە بۆ پشتڕاستکردنەوەی ژێدەرەکان.');
+      errors.push('هیچ سەرچاوەیەک بە ناسنامەی هاوتاکراو، پەسەندکراو و بەڵگەی دەقی تەواوی پشکنراوی سێرڤەر بۆ Citation بەردەست نییە.');
     }
 
     return { valid: errors.length === 0, errors };

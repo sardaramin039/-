@@ -22,7 +22,13 @@ export interface CitationEnforcementResult {
   finalText: string;
   lastFootnoteNum: number;
   sourcesLedger: string;
+  /** @deprecated This formatter does not independently verify source identity or claim evidence. */
   verifiedSourcesCount: number;
+  /** Number of distinct sources referenced by a resolvable citation token. */
+  citedSourcesCount: number;
+  /** Number of citation tokens retained because their IDs could not be resolved. */
+  unresolvedCitationCount: number;
+  /** Number of citation occurrences formatted into footnotes. */
   footnoteCount: number;
   quoteCount: number;
 }
@@ -196,101 +202,77 @@ export class ScholarlyGroundingService {
     citationStyle: string
   ): CitationEnforcementResult {
     const { text: quotedText, quoteCount } = this.normalizeAcademicQuotes(rawText);
-    const byId = new Map(credibleSources.map((s) => [s.id.toLowerCase(), s]));
+    const byId = new Map(
+      credibleSources
+        .filter((source) => typeof source.id === 'string' && source.id.trim().length > 0)
+        .map((source) => [source.id.trim().toLowerCase(), source])
+    );
     const citedOrder: CredibleSourceRecord[] = [];
     const seenIds = new Set<string>();
-    let fnCounter = Math.max(0, startFootnoteNum);
+    const citationOccurrences: Array<{ num: number; src: CredibleSourceRecord }> = [];
+    const initialFootnoteNum = Number.isFinite(startFootnoteNum)
+      ? Math.max(0, Math.floor(startFootnoteNum))
+      : 0;
+    let fnCounter = initialFootnoteNum;
+    let unresolvedCitationCount = 0;
 
-    // 1. Resolve any remaining {{CITE:id}} or [SRC_1] tokens deterministically into numbered footnotes
-    let text = quotedText.replace(/\{\{CITE:([^}]+)\}\}|\[(SRC_\d+|USR_\d+)\]/gi, (_m, g1, g2) => {
+    // Resolve only exact source IDs. Never substitute an unrelated source by array position.
+    let text = quotedText.replace(/\{\{CITE:([^}]+)\}\}|\[(SRC_\d+|USR_\d+)\]/gi, (marker, g1, g2) => {
       const id = String(g1 || g2 || '').trim().toLowerCase();
-      const src = byId.get(id) || credibleSources[0];
-      if (!src) return '';
+      const src = byId.get(id);
+      if (!src) {
+        unresolvedCitationCount += 1;
+        return marker;
+      }
+
       fnCounter += 1;
-      if (!seenIds.has(src.id)) {
-        seenIds.add(src.id);
+      citationOccurrences.push({ num: fnCounter, src });
+      const sourceKey = src.id.trim().toLowerCase();
+      if (!seenIds.has(sourceKey)) {
+        seenIds.add(sourceKey);
         citedOrder.push(src);
       }
       return `[${this.toKurdishDigits(fnCounter)}]`;
     });
 
-    // 2. Detect which credible sources were already mentioned in text by author/title/DOI
-    for (const src of credibleSources) {
-      if (seenIds.has(src.id)) continue;
-      const lastAuthorToken = (src.authors[0] || '').split(/\s+/).pop() || '';
-      const shortTitle = src.title.slice(0, 24).toLowerCase();
-      if (
-        (src.doi && text.toLowerCase().includes(src.doi.toLowerCase())) ||
-        (lastAuthorToken.length >= 4 && text.toLowerCase().includes(lastAuthorToken.toLowerCase())) ||
-        (shortTitle.length >= 10 && text.toLowerCase().includes(shortTitle))
-      ) {
-        seenIds.add(src.id);
-        citedOrder.push(src);
-      }
-    }
-
-    const activeSources = citedOrder.length > 0 ? citedOrder : credibleSources.slice(0, 4);
-    const hasFootnotesHeader = /(?:^|\n)\s*(?:#+\s*|\*\*)?(?:پەراوێزەکان|پەراوێز و سەرچاوەکان|پەراوێزەکانی ئەم بەشە)/i.test(text);
+    // Search results are candidates, not citations. A source enters the ledger only
+    // when the manuscript contains a resolvable citation token for that exact ID.
+    const activeSources = citedOrder;
     const hasBibHeader = /(?:^|\n)\s*(?:#+\s*|\*\*)?(?:لیستی سەرچاوە|سەرچاوە بەکارهاتووەکان|References|Bibliography)/i.test(text);
-
-    // 3. Ensure in-text footnote markers exist if credible sources were retrieved and none were marked
-    const existingMarkers = (text.match(/\[[٠-٩\d]{1,3}\]|<sup>\([٠-٩\d]{1,3}\)<\/sup>/g) || []).length;
-    const assignedFootnotes: Array<{ num: number; src: CredibleSourceRecord }> = [];
-
-    if (activeSources.length > 0 && existingMarkers === 0) {
-      const paragraphs = text.split(/\n\s*\n/);
-      let srcIdx = 0;
-      for (let i = 0; i < paragraphs.length && srcIdx < activeSources.length; i++) {
-        const p = paragraphs[i].trim();
-        if (p.length >= 120 && !p.startsWith('#') && !p.startsWith('---')) {
-          fnCounter += 1;
-          const src = activeSources[srcIdx++];
-          assignedFootnotes.push({ num: fnCounter, src });
-          paragraphs[i] = p.replace(/([.؟!])$/, ` [${this.toKurdishDigits(fnCounter)}]$1`);
-          if (paragraphs[i] === p) paragraphs[i] = `${p} [${this.toKurdishDigits(fnCounter)}]`;
-        }
-      }
-      text = paragraphs.join('\n\n');
-    } else if (activeSources.length > 0 && !hasFootnotesHeader) {
-      let base = Math.max(startFootnoteNum, fnCounter - activeSources.length);
-      for (const src of activeSources) {
-        base += 1;
-        assignedFootnotes.push({ num: base, src });
-      }
-      fnCounter = Math.max(fnCounter, base);
-    }
-
-    // 4. Append verified footnotes and bibliography sections if missing (zero fabrication!)
     const appendixBlocks: string[] = [];
-    if (activeSources.length > 0 && !hasFootnotesHeader) {
-      const fnItems = (assignedFootnotes.length > 0
-        ? assignedFootnotes
-        : activeSources.map((src, i) => ({ num: startFootnoteNum + i + 1, src }))
-      ).map((item) => `[${this.toKurdishDigits(item.num)}] ${this.formatCitationLine(item.src, citationStyle)}`);
-      appendixBlocks.push(`### پەراوێزەکانی ئەم بەشە\n${fnItems.join('\n')}`);
-      fnCounter = Math.max(fnCounter, startFootnoteNum + fnItems.length);
+
+    if (citationOccurrences.length > 0) {
+      const footnoteItems = citationOccurrences.map(
+        (item) => `[${this.toKurdishDigits(item.num)}] ${this.formatCitationLine(item.src, citationStyle)}`
+      );
+      appendixBlocks.push(`### پەراوێزەکانی ئەم بەشە (ئاماژە ناسراوەکان)\n${footnoteItems.join('\n')}`);
     }
 
     if (activeSources.length > 0 && !hasBibHeader) {
-      const bibItems = activeSources.map(
-        (src, i) => `${this.toKurdishDigits(i + 1)}. ${this.formatCitationLine(src, citationStyle)}`
+      const bibliographyItems = activeSources.map(
+        (src, index) => `${this.toKurdishDigits(index + 1)}. ${this.formatCitationLine(src, citationStyle)}`
       );
-      appendixBlocks.push(`### لیستی سەرچاوە بەکارهاتووەکان (${citationStyle})\n${bibItems.join('\n')}`);
+      appendixBlocks.push(`### لیستی سەرچاوە بەکارهاتووەکان (${citationStyle})\n${bibliographyItems.join('\n')}`);
     }
 
     if (appendixBlocks.length > 0) {
       text = `${text.trim()}\n\n---\n${appendixBlocks.join('\n\n')}`;
     }
 
-    const sourcesLedger = activeSources.map((src) => this.formatCitationLine(src, citationStyle)).join('\n');
-    const finalFootnoteCount = (text.match(/\[[٠-٩\d]{1,3}\]|<sup>\([٠-٩\d]{1,3}\)<\/sup>/g) || []).length;
+    const sourcesLedger = activeSources
+      .map((src) => this.formatCitationLine(src, citationStyle))
+      .join('\n');
 
     return {
       finalText: text,
       lastFootnoteNum: fnCounter,
       sourcesLedger,
-      verifiedSourcesCount: activeSources.length,
-      footnoteCount: finalFootnoteCount,
+      // This stage formats citation references; it does not verify publisher records,
+      // DOI resolution, source authenticity, or claim-to-evidence entailment.
+      verifiedSourcesCount: 0,
+      citedSourcesCount: activeSources.length,
+      unresolvedCitationCount,
+      footnoteCount: citationOccurrences.length,
       quoteCount
     };
   }

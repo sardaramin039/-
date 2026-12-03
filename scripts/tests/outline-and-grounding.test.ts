@@ -117,36 +117,64 @@ test('ScholarlyGroundingService builds bilingual queries, normalizes quotes to �
   assert.ok(res.sourcesLedger.includes('Sina Ahmadi'));
 });
 
-test('AdaptiveCitationManager resolves web_1/oa_1/custom_src_1 IDs, continues numbering, and normalizes quotes to «...»', () => {
+test('AdaptiveCitationManager blocks registry and search leads, formatting only full-text-verified sources', () => {
   const cm = new AdaptiveCitationManager('phd', 'Chicago', 7);
-  cm.registerSource({
+  const openAlexCandidate = {
     id: 'oa_1',
     title: 'Kurdish Literary Modernity',
     author: 'Hashem Ahmadzadeh',
     year: '2020',
     publisherOrLocation: 'Middle Eastern Literatures',
-    language: 'en',
-    category: 'journal',
-    doi: '10.1080/1475262X.2020.001'
-  });
-  cm.registerSource({
+    language: 'en' as const,
+    category: 'journal' as const,
+    doi: '10.1080/1475262X.2020.001',
+    verificationOrigin: 'openalex_registry' as const,
+    verificationStatus: 'registry_recorded' as const,
+    citationEligible: false
+  };
+  const searchLead = {
     id: 'web_1',
     title: 'Archive of Modern Kurdish Criticism',
     author: 'Kurdish Academy of Letters',
     year: '2024',
     publisherOrLocation: 'Erbil: Kurdish Academy Press',
-    language: 'en',
-    category: 'book'
-  });
+    language: 'en' as const,
+    category: 'book' as const,
+    verificationOrigin: 'google_search_grounded' as const,
+    verificationStatus: 'discovery_lead' as const,
+    citationEligible: false
+  };
+  const verifiedSource = {
+    id: 'verified_full_text_1',
+    title: 'Verified Study of Kurdish Literary Modernity',
+    author: 'Hashem Ahmadzadeh',
+    year: '2020',
+    publisherOrLocation: 'Middle Eastern Literatures',
+    language: 'en' as const,
+    category: 'journal' as const,
+    doi: '10.1080/1475262X.2020.001',
+    verificationOrigin: 'openalex_registry' as const,
+    verificationStatus: 'full_text_verified' as const,
+    citationEligible: true,
+    verificationReceiptId: 'evidence-receipt-test-001'
+  };
 
-  const raw = 'ڕەخنەگران دەڵێن "نوێخوازیی ئەدەبیی کوردی ڕەگوریشەی مێژوویی قووڵی هەیە" {{CITE:oa_1}} و لە ئەرشیفدا پشتڕاست کراوەتەوە {{CITE:web_1}}.';
-  const { cleanMarkdown, footnotesBlock } = cm.registerAndFormatCitations(raw, []);
+  cm.registerSource(openAlexCandidate);
+  cm.registerSource(searchLead);
+  cm.registerSource(verifiedSource);
 
-  assert.ok(cleanMarkdown.includes('«نوێخوازیی ئەدەبیی کوردی ڕەگوریشەی مێژوویی قووڵی هەیە»'));
-  assert.ok(cleanMarkdown.includes('<sup>(٨)</sup>'), 'Footnote must continue from initialFootnoteNumber=7 -> ٨');
-  assert.ok(cleanMarkdown.includes('<sup>(٩)</sup>'), 'Web source ID must resolve without being silently dropped -> ٩');
-  assert.ok(footnotesBlock.includes('Hashem Ahmadzadeh'));
-  assert.ok(footnotesBlock.includes('Kurdish Academy of Letters'));
-  assert.ok(footnotesBlock.includes('10.1080/1475262X.2020.001'));
-  assert.ok(cm.buildBibliographySection().includes('Kurdish Literary Modernity'));
+  const raw = [
+    'Registry lead {{CITE:oa_1}}',
+    'Search result {{CITE:web_1}}',
+    'Verified evidence {{CITE:verified_full_text_1}}'
+  ].join('\\n\\n');
+  const result = cm.registerAndFormatCitations(raw, []);
+
+  assert.ok(result.cleanMarkdown.includes('{{CITE:oa_1}}'), 'OpenAlex metadata alone must not become a citation');
+  assert.ok(result.cleanMarkdown.includes('{{CITE:web_1}}'), 'Google Search discovery alone must not become a citation');
+  assert.ok(result.cleanMarkdown.includes('<sup>(٨)</sup>'), 'Explicitly eligible full-text evidence may be formatted');
+  assert.equal(result.unresolvedCitationCount, 2);
+  assert.ok(result.footnotesBlock.includes('Hashem Ahmadzadeh'));
+  assert.ok(!result.footnotesBlock.includes('Kurdish Academy of Letters'));
+  assert.equal(cm.getAllSources().length, 1, 'Only the eligible source may enter the bibliography registry');
 });

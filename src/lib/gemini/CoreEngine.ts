@@ -231,30 +231,32 @@ export class GeminiCoreEngine {
     }
   }
 
-  // Live Crossref + OpenAlex Bibliographic & DOI Verification
+  // OpenAlex registry discovery only; this lookup does not verify claim-level evidence.
   public async fetchVerifiedScholarlyWorks(query: string, limit = 8): Promise<string> {
     const results: string[] = [];
     try {
-      const openAlexUrl = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}`;
-      const res = await fetch(openAlexUrl);
-      if (res.ok) {
-        const json: any = await res.json();
-        for (const item of json?.results || []) {
-          const authors = (item.authorships || [])
-            .map((a: any) => a?.author?.display_name)
-            .filter(Boolean)
-            .slice(0, 3)
-            .join("، ");
-          const year = item.publication_year || "";
-          const title = item.title || "";
-          const venue = item.primary_location?.source?.display_name || "Academic Press";
-          const doi = item.doi || "";
-          if (authors && title && year) {
-            results.push(`- ${authors} (${year})، *${title}*، ${venue}${doi ? `، DOI: ${doi}` : ""}.`);
-          }
-        }
+      const url = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}`;
+      const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) return "";
+      const payload: any = await response.json();
+      for (const item of payload?.results || []) {
+        const authors = (item.authorships || [])
+          .map((entry: any) => entry?.author?.display_name?.trim())
+          .filter(Boolean)
+          .slice(0, 3)
+          .join("، ");
+        const year = item.publication_year;
+        const title = String(item.title || "").trim();
+        const venue = String(item.primary_location?.source?.display_name || item.host_venue?.display_name || "").trim();
+        const landingPage = String(item.primary_location?.landing_page_url || item.id || "").trim();
+        const publicationLocation = venue || landingPage;
+        const doi = String(item.doi || "").trim();
+        if (!authors || !title || !year || !publicationLocation) continue;
+        results.push(`- ${authors} (${year})، *${title}*، ${publicationLocation}${doi ? `, DOI: ${doi}` : ""}.`);
       }
-    } catch {}
+    } catch {
+      return "";
+    }
     return results.join("\n");
   }
 

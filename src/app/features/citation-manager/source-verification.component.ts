@@ -160,8 +160,8 @@ export class SourceVerificationComponent {
 
       if (res.status === 'VERIFIED') {
         this.toastService.showSuccess(
-          'سەرچاوەکە پشتڕاستکرایەوە',
-          `سەرچاوەی «${res.title}» لە ${res.provider.toUpperCase()} دۆزرایەوە و تۆمارکرا. پێویستی بە پەسەندکردنی تۆیە بۆ Citation.`
+          'ناسنامەی بیبلۆگرافی هاوتاکرا',
+          `تۆماری «${res.title}» لە ${res.provider.toUpperCase()} دۆزرایەوە و ناونیشانەکەی لەگەڵ گەڕانەکە هاوتایە. ئەمە بەڵگەی پشتڕاستکردنەوەی بانگەشەی ناو دەق نییە؛ پێش Citation پێداچوونەوەی بکە.`
         );
         this.lookupQuery.set('');
       } else if (res.status === 'NEEDS_REVIEW') {
@@ -262,7 +262,7 @@ export class SourceVerificationComponent {
     this.showManualSourceModal.set(false);
 
     if (verified.status === 'VERIFIED') {
-      this.toastService.showSuccess('تۆمارکرا', 'سەرچاوە دەستییەکە پشتڕاستکرایەوە و تۆمارکرا.');
+      this.toastService.showSuccess('ناسنامەی بیبلۆگرافی هاوتاکرا', 'تۆماری سەرچاوەکە لە داتابەیسی دەرەکی هاوتاکرا؛ بەڵام ئەمە بەڵگەی پشتڕاستکردنەوەی بانگەشەکە نییە.');
     } else {
       this.toastService.showWarning('پێویستی بە پەسەندکردنە', 'سەرچاوەکە بە دۆخی Needs Review تۆمارکرا.');
     }
@@ -307,7 +307,7 @@ export class SourceVerificationComponent {
       this.claimTracePage.trim() || undefined
     );
     this.claimTraceSourceId.set(null);
-    this.toastService.showSuccess('بەستراوەتەوە', 'بانگەشەی تێزەکە بە سەرچاوە پشتڕاستکراوەکە بەستراوەتەوە.');
+    this.toastService.showSuccess('بەستراوەتەوە', 'دەق و وردەکاریی بەڵگەکە بە سەرچاوەکە بەسترا؛ پەیوەندیی ناوەڕۆکی بەڵگەکە بە بانگەشەکە هێشتا پێویستی بە پشکنینی جیاواز هەیە.');
   }
 
   runVerificationTest(): void {
