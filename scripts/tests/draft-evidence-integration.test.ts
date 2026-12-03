@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import { integrateDraftEvidence } from '../../src/server/services/draft-evidence-integration.service.ts';
 
 const claim = 'A controlled educational intervention improved student engagement.';
-const draft = `### Evidence-based learning
-
-${claim} This finding is relevant to the research question.`;
+const draft = `### Evidence-based learning\n\n${claim}`;
 
 const openAlexWork = {
   id: 'https://openalex.org/W123456789',
@@ -123,7 +121,7 @@ test('reports claims outside the ten-claim audit limit as not audited', async ()
   try {
     const result = await integrateDraftEvidence({
       topic: 'Educational intervention and student engagement',
-      draftMarkdown: `### Evidence-based learning\\n\\n${claims.join(' ')}`,
+      draftMarkdown: `### Evidence-based learning\n\n${claims.join(' ')}`,
       citationStyle: 'apa'
     });
 
