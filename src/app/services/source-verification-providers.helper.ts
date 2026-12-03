@@ -4,22 +4,22 @@ export const MINIMUM_TITLE_MATCH_SCORE = 0.82;
 
 export function cleanDoiValue(doi: string): string {
   return (doi || '')
-    .replace(/^https?:\\/\\/(dx\\.)?doi\\.org\\//i, '')
+    .replace(/^https?:\/\/(dx\.)?doi\.org\//i, '')
     .replace(/^doi:/i, '')
     .trim();
 }
 
 export function isValidDoiString(doi: string): boolean {
   const clean = cleanDoiValue(doi);
-  return /^10\\.\\d{4,9}\\/[-._;()/:A-Za-z0-9]+$/i.test(clean);
+  return /^10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+$/i.test(clean);
 }
 
 function normalizeBibliographicTitle(value: string): string[] {
   return (value || '')
     .normalize('NFKC')
     .toLocaleLowerCase()
-    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
-    .split(/\\s+/)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .split(/\s+/)
     .filter(token => token.length > 1);
 }
 
@@ -145,7 +145,7 @@ export async function fetchCrossrefVerification(doiOrTitle: string): Promise<Ver
     const failureReason = sourceFailureReason(identityMatchScore, complete);
 
     return {
-      id: `crossref_${doi ? doi.replace(/[^a-zA-Z0-9]/g, '_') : Date.now()}`,
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
       title,
       authors,
       year,
@@ -224,7 +224,7 @@ export async function fetchOpenAlexVerification(doiOrTitle: string): Promise<Ver
     const failureReason = sourceFailureReason(identityMatchScore, complete);
 
     return {
-      id: `openalex_${item?.id ? String(item.id).replace(/[^a-zA-Z0-9]/g, '_') : Date.now()}`,
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
       title,
       authors,
       year,
