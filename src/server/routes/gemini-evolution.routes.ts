@@ -240,7 +240,6 @@ export function createGeminiEvolutionRouter(): Router {
       res.json({
         success: true,
         markdown: evidence.markdown,
-        text: evidence.markdown,
         bibliographyMarkdown: evidence.bibliographyMarkdown,
         evidenceReport: evidence.report
       });
