@@ -201,6 +201,8 @@ export class BranchWritingEngineService {
         : 'master';
 
       let lastServerBibliography = '';
+      const verifiedEvidenceReferences = new Map<string, { title: string; author: string; year: string; doi?: string }>();
+      let nextEvidenceFootnoteNumber = this.citationManager.getAllFootnotes().length;
 
       for (let chIdx = 0; chIdx < targetChapters.length; chIdx++) {
         const chapter = targetChapters[chIdx];
@@ -248,7 +250,8 @@ export class BranchWritingEngineService {
               },
               previousClosingParagraph: lastSubSectionInfo?.lastParagraph || '',
               academicControls: this.academicControlsMatrix.state(),
-              citationStyle: options.refineFormValue?.citationStyle || options.refineFormValue?.academicStyle || 'chicago'
+              citationStyle: options.refineFormValue?.citationStyle || options.refineFormValue?.academicStyle || 'chicago',
+              deferEvidenceAudit: true
             };
 
             const applyBranchProgress = (liveMarkdown: string, liveWordCount: number, statusStep?: string) => {
@@ -340,17 +343,66 @@ export class BranchWritingEngineService {
               lastParagraph: lastPara
             };
 
-            if (subWriterResult!.suggestedCitations?.length > 0) {
-              const parsedSources = subWriterResult!.suggestedCitations.map((c: string, i: number) =>
-                this.citationManager.parseCitationStringToAcademicSource(c, i)
-              );
-              const citationResult = this.citationManager.processTextAndRegisterSources(
-                branchContent, branch.code, parsedSources, 'numbered_footnotes'
-              );
-              branchContent = citationResult.processedMarkdown;
-              words = countKurdishWords(branchContent);
-            }
+            // Model-suggested references are discovery metadata only. Final citations are inserted by the server evidence audit below.
 
+            // Audit the complete final text after client-side expansion so no newly added paragraph bypasses evidence checks.
+            this.currentWritingStatus.set(`پشکنینی بەڵگەی دەقی تەواوی لقی ${branch.code}...`);
+            try {
+              const auditResponse = await firstValueFrom(
+                this.http.post<{
+                  success: boolean;
+                  markdown: string;
+                  bibliographyMarkdown: string;
+                  evidenceReport: StreamedSubWriterResult['evidenceReport'];
+                }>(
+                  this.geminiApiUrl('/api/gemini/verify-draft'),
+                  {
+                    topic: [title, chapter.title, axis.title, branch.title, discipline].filter(Boolean).join(' | '),
+                    draftMarkdown: branchContent,
+                    citationStyle: streamPayload.citationStyle,
+                    initialFootnoteNumber: nextEvidenceFootnoteNumber,
+                    customSourcesOnly: this.academicControlsMatrix.state()?.customSourcesEnabled === true,
+                    customSourcesText: this.academicControlsMatrix.state()?.customSourcesList || ''
+                  }
+                )
+              );
+
+              if (auditResponse?.success && typeof auditResponse.markdown === 'string' && auditResponse.markdown.trim()) {
+                branchContent = auditResponse.markdown.trim();
+                words = countKurdishWords(branchContent);
+                subWriterResult!.evidenceReport = auditResponse.evidenceReport;
+                const citations = auditResponse.evidenceReport?.citations || [];
+                for (const citation of citations) {
+                  const key = citation.doi?.toLowerCase() ||
+                    `${citation.author.trim().toLowerCase()}|${citation.title.trim().toLowerCase()}`;
+                  if (!verifiedEvidenceReferences.has(key)) {
+                    verifiedEvidenceReferences.set(key, {
+                      title: citation.title,
+                      author: citation.author,
+                      year: citation.year,
+                      doi: citation.doi
+                    });
+                  }
+                }
+                nextEvidenceFootnoteNumber += citations.length;
+              } else {
+                throw new Error('Evidence audit returned no verified draft payload.');
+              }
+            } catch (auditError) {
+              // Fail closed: keep the prose but do not manufacture or locally format citations when the verifier is unavailable.
+              const auditMessage = auditError instanceof Error ? auditError.message : 'Evidence audit unavailable';
+              subWriterResult!.evidenceReport = {
+                status: 'unavailable',
+                attemptedClaimCount: 0,
+                verifiedClaimCount: 0,
+                unverifiedClaimCount: 0,
+                candidateSourceCount: 0,
+                identityVerifiedSourceCount: 0,
+                exactTextMatchCoveragePercentage: 0,
+                citations: [],
+                message: `پشکنینی بەڵگە ئەنجام نەدرا: ${auditMessage}. هیچ Citation ـێکی نوێ زیاد نەکرا.`
+              };
+            }
             branch.content = branchContent;
             branch.wordCount = words;
             branch.status = 'completed';
@@ -390,7 +442,13 @@ export class BranchWritingEngineService {
         c.title.includes('سەرچاوە') || c.title.toLowerCase().includes('references') || c.title.includes('بیبلۆگرافیا')
       );
       if (refChapter) {
-        const bibMarkdown = lastServerBibliography || this.citationManager.generateFinalBibliographyMarkdown();
+        const baseBibliography = lastServerBibliography || this.citationManager.generateFinalBibliographyMarkdown();
+        const evidenceBibliography = verifiedEvidenceReferences.size > 0
+          ? `## سەرچاوە پشتڕاستکراوە بە بەڵگەی دەقی تەواو\\n\\n${Array.from(verifiedEvidenceReferences.values()).map(item =>
+              `${item.author} (${item.year}). *${item.title}*.${item.doi ? ` https://doi.org/${item.doi}` : ''}`
+            ).join('\\n')}`
+          : '';
+        const bibMarkdown = [baseBibliography, evidenceBibliography].filter(Boolean).join('\\n\\n');
         if (bibMarkdown?.trim()) {
           refChapter.content = bibMarkdown;
           refChapter.wordCount = countKurdishWords(bibMarkdown);
