@@ -59,7 +59,7 @@ app.use('/api/workspace', requireAuth, createResearchProjectStateRouter(getGemin
 app.use('/api/defense-rehearsal', requireAuth, createDefenseRehearsalRouter());
 app.use('/api/scholarly', modularAcademicRouter);
 app.use(
-  '/api/writing',
+  '/api/scholarly-evidence',
   promptSanitizerMiddleware,
   authenticatedRateLimiterMiddleware,
   geminiApiKeyCheckMiddleware,
