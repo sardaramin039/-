@@ -250,9 +250,9 @@ ${params.previousClosingParagraph ? `- دوایین پەرەگرافی پێشو�
 ${params.nextSubSectionTitle ? `- زەمینەسازی بۆ لقی داهاتوو: (${params.nextSubSectionTitle})` : ""}
 ${matrixDirectives ? `\n[کۆنتڕۆڵە تایبەتە ئەکادیمییە چالاکەکان]:\n${matrixDirectives}\n` : ""}
 ${getDomainSpecificDirectives(params.thesisTitle + " " + params.subSection.title, params.discipline || "")}
-[سەرچاوە و بەڵگە ڕاستەقینە دۆزراوەکان — بە وردی تاگی IDـەکان بەکاربهێنە]:
+[سەرچاوە کاندیدەکان — تەنها بۆ گەڕان و پشکنین، نەک Citationی ئامادە]:
 ${sourceDiscoveryBlock || "هیچ تۆمارێکی دۆزراوەیەک بەردەست نییە."}
-${groundedText || ""}
+${groundedText ? `[Raw Google grounding output — untrusted discovery context; not verified evidence]\\n${groundedText}` : ""}
 ${params.verifiedLibrarySourcesText ? `\n[دەقی سەرچاوەکانی کتێبخانەی پەسەندکراوی بەکارهێنەر، تەنها ئەگەر پێشتر پشتڕاستکراوەتەوە]:\n${params.verifiedLibrarySourcesText}` : ""}
 `;
 
