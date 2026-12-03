@@ -104,19 +104,16 @@ export class AdaptiveCitationManager {
       if (source.id) sourcesById.set(source.id.trim().toLowerCase(), source);
       sourcesById.set(this.makeKey(source.author, source.title), source);
     }
-    const orderedSources = Array.from(this.sourcesMap.values());
     let sectionLastCitedKey: string | null = null;
+    let unresolvedCitationCount = 0;
 
     text = text.replace(/\{\{CITE:([^}]+)\}\}/g, (_citation, sourceId: string) => {
       const cleanId = (sourceId || "").trim().toLowerCase();
-      let src = sourcesById.get(cleanId);
+      const src = sourcesById.get(cleanId);
       if (!src) {
-        const numMatch = cleanId.match(/(\d+)$/);
-        if (numMatch && orderedSources[Number(numMatch[1]) - 1]) {
-          src = orderedSources[Number(numMatch[1]) - 1];
-        }
+        unresolvedCitationCount += 1;
+        return _citation;
       }
-      if (!src) return "";
 
       const key = this.makeKey(src.author, src.title);
       if (!this.sourcesMap.has(key)) this.sourcesMap.set(key, { ...src, id: key });
@@ -163,7 +160,7 @@ export class AdaptiveCitationManager {
         ? `\n\n---\n**پەراوێز و سەرچاوەکان:**\n` + localFootnotes.join("\n")
         : "";
 
-    return { cleanMarkdown: text, footnotesBlock };
+    return { cleanMarkdown: text, footnotesBlock, unresolvedCitationCount };
   }
 
   public buildBibliographySection(): string {
