@@ -121,6 +121,7 @@ app.use('/api/multi-agent', optionalAuth, createMultiAgentRouter(getGeminiClient
 app.use('/api/usage', createUsageQuotaRouter());
 app.use('/api/gemini/write-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
 app.use('/api/gemini/stream-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
+app.use('/api/gemini/verify-draft', geminiApiKeyCheckMiddleware);
 app.use('/api/gemini', createGeminiEvolutionRouter());
 app.use('/api', createCodebasePdfRouter());
 
