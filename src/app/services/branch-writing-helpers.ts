@@ -14,6 +14,14 @@ export interface StreamedEvidenceReport {
   candidateSourceCount?: number;
   identityVerifiedSourceCount?: number;
   exactTextMatchCoveragePercentage?: number;
+  citations?: Array<{
+    sourceId: string;
+    title: string;
+    author: string;
+    year: string;
+    doi?: string;
+    matchedClaim: string;
+  }>;
   message?: string;
 }
 
