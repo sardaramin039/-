@@ -84,7 +84,7 @@ export function createGeminiEvolutionRouter(): Router {
       }
 
       const evidence = await integrateDraftEvidence({
-      ].filter(Boolean).join('\n\n');
+        topic: [thesisTitle, chapterTitle, sectionTitle, subSection.title, discipline].filter(Boolean).join(' | '),
         draftMarkdown: result.fullSubSectionMarkdown,
         citationStyle,
         initialFootnoteNumber: Number(initialFootnoteNumber) || 0,
@@ -164,7 +164,7 @@ export function createGeminiEvolutionRouter(): Router {
 
       sendEvent({ status: 'evidence-check', message: 'دەقی نووسراو لەگەڵ سەرچاوەی OpenAlex و دەقی تەواو دەخرێتە پشکنین...' });
       const evidence = await integrateDraftEvidence({
-      ].filter(Boolean).join('\n\n');
+        topic: [thesisTitle, chapterTitle, sectionTitle, subSection.title, discipline].filter(Boolean).join(' | '),
         draftMarkdown: result.fullSubSectionMarkdown,
         citationStyle,
         initialFootnoteNumber: Number(initialFootnoteNumber) || 0,
