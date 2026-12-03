@@ -252,7 +252,7 @@ ${matrixDirectives ? `\n[کۆنتڕۆڵە تایبەتە ئەکادیمییە چ
 ${getDomainSpecificDirectives(params.thesisTitle + " " + params.subSection.title, params.discipline || "")}
 [سەرچاوە کاندیدەکان — تەنها بۆ گەڕان و پشکنین، نەک Citationی ئامادە]:
 ${sourceDiscoveryBlock || "هیچ تۆمارێکی دۆزراوەیەک بەردەست نییە."}
-${groundedText ? `[Raw Google grounding output — untrusted discovery context; not verified evidence]\\n${groundedText}` : ""}
+${groundedText ? `[Raw Google grounding output — untrusted discovery context; not verified evidence]\n${groundedText}` : ""}
 ${params.verifiedLibrarySourcesText ? `\n[دەقی سەرچاوەکانی کتێبخانەی پەسەندکراوی بەکارهێنەر، تەنها ئەگەر پێشتر پشتڕاستکراوەتەوە]:\n${params.verifiedLibrarySourcesText}` : ""}
 `;
 
