@@ -51,6 +51,7 @@ export interface WriteStreamOptions {
 export interface WriteSubSectionOutcome {
   text: string;
   bibliography: string;
+  evidenceReport?: Record<string, unknown>;
   mode: 'stream' | 'write' | 'direct';
 }
 
@@ -128,6 +129,7 @@ export class UnifiedWritingGatewayService {
     const reader = res.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let buffer = '', latest = '', bibliography = '';
+    let evidenceReport: Record<string, unknown> | undefined;
 
     while (true) {
       const { value, done } = await reader.read();
@@ -153,14 +155,17 @@ export class UnifiedWritingGatewayService {
         } else if (status === 'completed') {
           const finalText = String(evt['text'] || evt['content'] || latest || '').trim();
           bibliography = typeof evt['bibliography'] === 'string' ? evt['bibliography'] : '';
-          if (finalText) return { text: finalText, bibliography, mode: 'stream' };
+          evidenceReport = evt['evidenceReport'] && typeof evt['evidenceReport'] === 'object'
+            ? evt['evidenceReport'] as Record<string, unknown>
+            : undefined;
+          if (finalText) return { text: finalText, bibliography, evidenceReport, mode: 'stream' };
         } else if (status === 'error') {
           throw this.tagError(String(evt['error'] || 'هەڵە لە پەخشی نووسین.'), String(evt['code'] || 'STREAM_ERROR'), 503);
         }
       }
     }
 
-    if (latest.trim()) return { text: latest.trim(), bibliography, mode: 'stream' };
+    if (latest.trim()) return { text: latest.trim(), bibliography, evidenceReport, mode: 'stream' };
     throw new Error('SSE_EMPTY_RESPONSE');
   }
 
@@ -176,7 +181,14 @@ export class UnifiedWritingGatewayService {
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     const text = String(data['text'] || data['content'] || '').trim();
     if (!text) throw new Error('سێرڤەر دەقی بەتاڵی گەڕاندەوە.');
-    return { text, bibliography: typeof data['bibliography'] === 'string' ? data['bibliography'] : '', mode: 'write' };
+    return {
+      text,
+      bibliography: typeof data['bibliography'] === 'string' ? data['bibliography'] : '',
+      evidenceReport: data['evidenceReport'] && typeof data['evidenceReport'] === 'object'
+        ? data['evidenceReport'] as Record<string, unknown>
+        : undefined,
+      mode: 'write'
+    };
   }
 
   private async toHttpError(res: Response): Promise<TaggedError> {
