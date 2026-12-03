@@ -72,8 +72,8 @@ export class SourceVerificationService {
   });
 
   public readonly totalCount = computed(() => this.sources().length);
-  public readonly verifiedCount = computed(() => this.sources().filter(s => s.status === 'VERIFIED').length);
-  public readonly approvedCount = computed(() => this.sources().filter(s => s.status === 'VERIFIED' && s.userApproved).length);
+  public readonly verifiedCount = computed(() => this.sources().filter(s => this.hasVerifiedBibliographicIdentity(s)).length);
+  public readonly approvedCount = computed(() => this.sources().filter(s => this.hasVerifiedBibliographicIdentity(s) && s.userApproved).length);
   public readonly needsReviewCount = computed(() => this.sources().filter(s => s.status === 'NEEDS_REVIEW').length);
   public readonly failedCount = computed(() => this.sources().filter(s => s.status === 'FAILED').length);
 
@@ -118,6 +118,13 @@ export class SourceVerificationService {
     return [];
   }
 
+  private hasVerifiedBibliographicIdentity(source: VerifiedAcademicSource): boolean {
+    return source.status === 'VERIFIED' &&
+      typeof source.identityMatchScore === 'number' &&
+      Number.isFinite(source.identityMatchScore) &&
+      source.identityMatchScore >= MINIMUM_TITLE_MATCH_SCORE;
+  }
+
   private saveToStorage(items: VerifiedAcademicSource[]): void {
     if (typeof window === 'undefined') return;
     try {
@@ -144,10 +151,10 @@ export class SourceVerificationService {
         claimText: s.claimText,
         evidenceText: s.evidenceSnippet,
         pageNumber: s.pageNumber,
-        identityStatus: s.status === 'VERIFIED' ? 'verified' as const : 'unverified' as const,
+        identityStatus: this.hasVerifiedBibliographicIdentity(s) ? 'verified' as const : 'unverified' as const,
         evidenceStatus: s.evidenceSnippet ? 'verified' as const : 'not_available' as const,
-        citationEligible: s.status === 'VERIFIED' && s.userApproved,
-        isVerified: s.status === 'VERIFIED' && s.userApproved,
+        citationEligible: this.hasVerifiedBibliographicIdentity(s) && s.userApproved,
+        isVerified: this.hasVerifiedBibliographicIdentity(s) && s.userApproved,
         createdAt: { seconds: Math.floor(Date.now() / 1000) }
       }));
       if (this.dataService?.sourcesList) {
@@ -276,7 +283,7 @@ export class SourceVerificationService {
 
     this.sources.update(prev => prev.map(s => {
       if (s.id !== id) return s;
-      if (s.status !== 'VERIFIED') {
+      if (!this.hasVerifiedBibliographicIdentity(s)) {
         message = 'تەنها سەرچاوەی VERIFIED دەتوانرێت پەسەند بکرێت. تکایە سەرەتا دڵنیابە لە دروستیی زانیارییەکانی سەرچاوەکە.';
         return s;
       }
@@ -326,11 +333,11 @@ export class SourceVerificationService {
     );
     const target = match || source;
 
-    if (target.status !== 'VERIFIED') {
+    if (!this.hasVerifiedBibliographicIdentity(target)) {
       return {
         eligible: false,
         source: target,
-        reason: target.failureReason || 'ئەم سەرچاوەیە هێشتا بە تەواوی لەلایەن Crossref یان OpenAlex نەسەلمێندراوە (Status: ' + (target.status || 'UNVERIFIED') + ').'
+        reason: target.failureReason || 'هاوتاییی ناسنامەی بیبلۆگرافیی ئەم سەرچاوەیە لە Crossref/OpenAlex بە پێوەری پێویست پشتڕاست نەکراوەتەوە.'
       };
     }
     if (!target.userApproved) {
@@ -363,7 +370,7 @@ export class SourceVerificationService {
 
   public validateForExport(chapters: Array<{ title: string; content: string }>): { valid: boolean; errors: string[] } {
     const errors: string[] = [];
-    const unapprovedSources = this.sources().filter(s => s.status !== 'VERIFIED' || !s.userApproved);
+    const unapprovedSources = this.sources().filter(s => !this.hasVerifiedBibliographicIdentity(s) || !s.userApproved);
     const contentAll = chapters.map(c => c.content).join('\n\n');
 
     for (const unapproved of unapprovedSources) {
@@ -373,7 +380,7 @@ export class SourceVerificationService {
       }
     }
 
-    const approved = this.sources().filter(s => s.status === 'VERIFIED' && s.userApproved);
+    const approved = this.sources().filter(s => this.hasVerifiedBibliographicIdentity(s) && s.userApproved);
     if (approved.length === 0 && contentAll.includes('(')) {
       errors.push('هیچ سەرچاوەیەکی سەلـمێندراوی پەسەندکراو (VERIFIED & Approved) لە سیستەمدا نییە بۆ پشتڕاستکردنەوەی ژێدەرەکان.');
     }
