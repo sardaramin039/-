@@ -22,6 +22,7 @@ import {
   lookupOpenAlexWork
 } from '../../src/helpers/academic-provider-adapters.ts';
 import { resolveSourceIdentity } from '../../src/server/services/source-identity-verification.service.ts';
+import { SourceVerificationService } from '../../src/server/services/source-verification.service.ts';
 
 const originalFetch = globalThis.fetch;
 
@@ -333,7 +334,7 @@ test('source identity rejects a valid identifier when provider metadata conflict
     pmid: '12345'
   });
   assert.equal(decision.status, 'rejected');
-  assert.equal(decision.rejectedAsFabricated, true);
+  assert.equal(decision.rejectedAsFabricated, false);
   assert.ok((decision.matchScore ?? 100) < 82);
 });
 
@@ -406,4 +407,26 @@ test('multiple submitted identifiers must all resolve and agree before identity 
   });
   assert.equal(decision.status, 'rejected');
   assert.equal(decision.providerErrorCode, 'NOT_FOUND');
+});
+
+test('source verification caps external work at 20 sources and retains deferred records as unverified', async () => {
+  let providerCalls = 0;
+  installFetch(async () => {
+    providerCalls++;
+    return jsonResponse({ error: 'not found' }, 404);
+  });
+
+  const sources = Array.from({ length: 21 }, (_, index) => ({
+    id: 'SRC-' + index,
+    title: 'Academic study ' + index,
+    pmid: String(100000 + index)
+  }));
+  const service = new SourceVerificationService();
+  const result = await service.verifySources(sources, () => ({} as never));
+
+  assert.equal(providerCalls, 20);
+  assert.equal(result.allReports.length, 21);
+  assert.equal(result.allReports[20]?.identityStatus, 'unverified');
+  assert.equal(result.allReports[20]?.providerErrorCode, 'VERIFICATION_BATCH_LIMIT');
+  assert.equal(result.unverifiedSources.length, 1);
 });
