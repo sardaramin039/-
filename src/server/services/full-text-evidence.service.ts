@@ -223,7 +223,10 @@ async function validatePublicHttpsUrl(rawUrl: string): Promise<URL | null> {
 
 async function readLimitedResponseBody(response: Response, maxBytes: number): Promise<string> {
   const declaredLength = Number(response.headers.get('content-length') || 0);
-  if (declaredLength > maxBytes || !response.body) return '';
+  if (declaredLength > maxBytes || !response.body) {
+    await response.body?.cancel().catch(() => undefined);
+    return '';
+  }
 
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
