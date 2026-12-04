@@ -19,6 +19,8 @@ This phase introduces application-level controls for bursts, daily AI request vo
 | Authenticated burst limit | 30 / minute / UID | Rate limiter code |
 | Default daily authenticated word limit | 30,000 words | `DAILY_WORD_QUOTA_AUTH` |
 | Default daily guest word limit | 8,000 words | `DAILY_WORD_QUOTA_GUEST` |
+| Maximum configurable daily authenticated word quota | 100,000 words | Hard-coded safety ceiling |
+| Maximum configurable daily guest word quota | 25,000 words | Hard-coded safety ceiling |
 | Default word reservation per generation | 1,500 words | `DAILY_WORD_QUOTA_RESERVE_WORDS` |
 | Maximum word reservation per generation | 5,000 words | `DAILY_WORD_QUOTA_MAX_REQUEST_WORDS` |
 | Default output-token ceiling | 8,192 tokens | `AI_MAX_OUTPUT_TOKENS` |
@@ -32,7 +34,8 @@ All daily windows reset at 00:00 UTC. The guest quota is keyed to the server-obs
 
 ## Enforcement
 
-- A shared AI endpoint policy classifies AI routes and assigns application credits.
+- A shared AI endpoint policy classifies AI routes and assigns application credits, including additional credits for large text and OCR payloads.
+- `GET /api/usage/ai-quota` returns the current daily AI credit usage without consuming credits; the existing `GET /api/usage/quota` remains the word-quota view.
 - Production and local API entry points apply optional authentication, authenticated burst limiting, and daily AI credit reservation before API route handlers.
 - The production daily AI credit store uses Firestore transactions. In production, quota-store failure returns HTTP 503 rather than silently permitting a request.
 - The word quota reserves a conservative estimate before the two principal subsection-writing endpoints invoke Gemini, then settles it against observed output. Failed provider requests retain the reservation conservatively because the provider may already have processed and billed the request.
