@@ -56,7 +56,7 @@ app.get('/health', (_req, res) => {
     geminiConfigured: apiConfigService.getApiKeys().length > 0
   });
 });
-app.use('/api', optionalAuth, rateLimiterMiddleware, authenticatedRateLimiterMiddleware, aiRequestQuotaMiddleware);
+app.use('/api', rateLimiterMiddleware, optionalAuth, authenticatedRateLimiterMiddleware, aiRequestQuotaMiddleware);
 app.use('/api/usage', createUsageQuotaRouter());
 app.use('/api/workspace', requireAuth, createResearchProjectStateRouter(getGeminiClient));
 app.use('/api/defense-rehearsal', requireAuth, createDefenseRehearsalRouter());
