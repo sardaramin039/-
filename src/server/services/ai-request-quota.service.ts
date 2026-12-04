@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { NextFunction, Request, Response } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { adminDb } from '../../lib/firebase-admin';
 import type { AuthRequest } from '../../middleware/auth';
 import { getAiRequestCredits, getAiRequestLimits, isAiPath, validateAiRequestShape } from '../policies/ai-request-policy';
@@ -75,6 +75,45 @@ class AiRequestQuotaService {
     return {
       allowed, scope, usedCredits: nextUsed, limitCredits: limit,
       remainingCredits: Math.max(0, limit - nextUsed), resetAt, persistence: 'memory'
+    };
+  }
+
+  async getSnapshot(req: Request, now = new Date()): Promise<{
+    scope: 'user' | 'ip';
+    usedCredits: number;
+    dailyLimitCredits: number;
+    remainingCredits: number;
+    resetAt: string;
+    persistence: 'firestore' | 'memory';
+  }> {
+    const { key, scope } = subjectFor(req);
+    const { dateUtc, resetAt } = getUtcWindow(now);
+    const limits = getAiRequestLimits();
+    const limit = scope === 'user' ? limits.authenticated : limits.guest;
+    const production = String(process.env['NODE_ENV'] || '').toLowerCase() === 'production';
+    const useFirestore = production || process.env['AI_QUOTA_PERSISTENCE'] === 'firestore';
+
+    let usedCredits = 0;
+    let persistence: 'firestore' | 'memory' = 'memory';
+    if (useFirestore) {
+      const snapshot = await adminDb.collection('ai_request_quotas').doc(documentId(key)).get();
+      const data = snapshot.exists ? snapshot.data() : undefined;
+      const storedDate = typeof data?.['dateUtc'] === 'string' ? data['dateUtc'] : '';
+      const rawUsed = storedDate === dateUtc ? Number(data?.['usedCredits']) || 0 : 0;
+      usedCredits = Math.max(0, Math.floor(rawUsed));
+      persistence = 'firestore';
+    } else {
+      const current = this.memory.get(key);
+      usedCredits = current?.dateUtc === dateUtc ? current.usedCredits : 0;
+    }
+
+    return {
+      scope,
+      usedCredits,
+      dailyLimitCredits: limit,
+      remainingCredits: Math.max(0, limit - usedCredits),
+      resetAt,
+      persistence
     };
   }
 
