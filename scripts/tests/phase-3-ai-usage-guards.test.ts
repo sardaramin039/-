@@ -75,7 +75,7 @@ test('both production and local API stacks apply the same durable AI quota middl
   const production = read('src/server.ts');
   const local = read('src/server/local-api.ts');
   assert.match(production, /authenticatedRateLimiterMiddleware,\s*aiRequestQuotaMiddleware/u);
-  assert.match(local, /rateLimiterMiddleware,\s*authenticatedRateLimiterMiddleware,\s*aiRequestQuotaMiddleware/u);
+  assert.match(local, /rateLimiterMiddleware,\\s*optionalAuth,\\s*authenticatedRateLimiterMiddleware,\\s*aiRequestQuotaMiddleware/u);
   assert.match(read('src/server/middleware/rate-limiter.middleware.ts'), /isAiPath\(req\.path\)/u);
 });
 
