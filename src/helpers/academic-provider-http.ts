@@ -85,10 +85,45 @@ function isTimeoutError(error: unknown): boolean {
     /timed? ?out|timeout|aborted/iu.test(candidate.message || '');
 }
 
-/**
- * Bounded JSON transport shared by academic provider adapters.
- * Retries only transient network, timeout, and selected HTTP failures.
- */
+async function readBoundedBody(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) {
+    throw new AcademicProviderError(
+      'Crossref',
+      'INVALID_RESPONSE',
+      'Provider returned an empty response body.',
+      { status: response.status, attempts: 1, retryable: false }
+    );
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const result = await reader.read();
+      if (result.done) break;
+      if (!result.value) continue;
+      totalBytes += result.value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error('PROVIDER_RESPONSE_TOO_LARGE');
+      }
+      chunks.push(result.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
+/** Bounded JSON transport shared by academic provider adapters. */
 export async function requestProviderJson<T>(
   provider: AcademicProviderName,
   url: string,
@@ -97,7 +132,7 @@ export async function requestProviderJson<T>(
   const timeoutMs = Math.max(250, Math.min(15000, options.timeoutMs ?? DEFAULT_TIMEOUT_MS));
   const maxRetries = Math.max(0, Math.min(2, Math.floor(options.maxRetries ?? 1)));
   const maxResponseBytes = Math.max(
-    1024,
+    1,
     Math.min(5 * 1024 * 1024, options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES)
   );
   const fetcher = options.fetcher || globalThis.fetch;
@@ -105,7 +140,7 @@ export async function requestProviderJson<T>(
     new Promise<void>(resolve => setTimeout(resolve, milliseconds)));
 
   if (typeof fetcher !== 'function') {
-    throw new AcademicProviderError(provider, 'NETWORK_ERROR', `${provider} transport is unavailable.`, {
+    throw new AcademicProviderError(provider, 'NETWORK_ERROR', provider + ' transport is unavailable.', {
       attempts: 0,
       retryable: false
     });
@@ -128,7 +163,7 @@ export async function requestProviderJson<T>(
         const error = new AcademicProviderError(
           provider,
           errorCodeForStatus(response.status),
-          `${provider} returned HTTP ${response.status}.`,
+          provider + ' returned HTTP ' + response.status + '.',
           { status: response.status, attempts: attempt, retryable }
         );
         if (!retryable || attempt > maxRetries) throw error;
@@ -138,12 +173,12 @@ export async function requestProviderJson<T>(
       }
 
       const contentType = response.headers.get('content-type') || '';
-      if (!/(?:application|text)\\/(?:[a-z0-9.+-]+\\+)?json(?:;|$)/iu.test(contentType.trim())) {
+      if (!/(?:application|text)\/(?:[a-z0-9.+-]+\+)?json(?:;|$)/iu.test(contentType.trim())) {
         await response.body?.cancel().catch(() => undefined);
         throw new AcademicProviderError(
           provider,
           'INVALID_RESPONSE',
-          `${provider} returned a non-JSON response.`,
+          provider + ' returned a non-JSON response.',
           { status: response.status, attempts: attempt, retryable: false }
         );
       }
@@ -154,20 +189,25 @@ export async function requestProviderJson<T>(
         throw new AcademicProviderError(
           provider,
           'RESPONSE_TOO_LARGE',
-          `${provider} response exceeded the configured size limit.`,
+          provider + ' response exceeded the configured size limit.',
           { status: response.status, attempts: attempt, retryable: false }
         );
       }
 
-      const body = await response.text();
-      const actualBytes = new TextEncoder().encode(body).byteLength;
-      if (actualBytes > maxResponseBytes) {
-        throw new AcademicProviderError(
-          provider,
-          'RESPONSE_TOO_LARGE',
-          `${provider} response exceeded the configured size limit.`,
-          { status: response.status, attempts: attempt, retryable: false }
-        );
+      let body: string;
+      try {
+        body = await readBoundedBody(response, maxResponseBytes);
+      } catch (error) {
+        if (error instanceof AcademicProviderError) throw error;
+        if (error instanceof Error && error.message === 'PROVIDER_RESPONSE_TOO_LARGE') {
+          throw new AcademicProviderError(
+            provider,
+            'RESPONSE_TOO_LARGE',
+            provider + ' response exceeded the configured size limit.',
+            { status: response.status, attempts: attempt, retryable: false }
+          );
+        }
+        throw error;
       }
 
       try {
@@ -176,7 +216,7 @@ export async function requestProviderJson<T>(
         throw new AcademicProviderError(
           provider,
           'INVALID_RESPONSE',
-          `${provider} returned malformed JSON.`,
+          provider + ' returned malformed JSON.',
           { status: response.status, attempts: attempt, retryable: false }
         );
       }
@@ -189,13 +229,12 @@ export async function requestProviderJson<T>(
 
       const timedOut = isTimeoutError(error);
       const code: AcademicProviderErrorCode = timedOut ? 'TIMEOUT' : 'NETWORK_ERROR';
-      const retryable = true;
       if (attempt > maxRetries) {
         throw new AcademicProviderError(
           provider,
           code,
-          `${provider} request failed: ${timedOut ? 'timeout' : 'network error'}.`,
-          { attempts: attempt, retryable }
+          provider + ' request failed: ' + (timedOut ? 'timeout' : 'network error') + '.',
+          { attempts: attempt, retryable: true }
         );
       }
       await sleep(Math.min(500, 150 * attempt));
@@ -205,7 +244,7 @@ export async function requestProviderJson<T>(
   throw new AcademicProviderError(
     provider,
     'NETWORK_ERROR',
-    `${provider} request did not complete.`,
+    provider + ' request did not complete.',
     { attempts: maxRetries + 1, retryable: false }
   );
 }
