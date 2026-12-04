@@ -181,17 +181,41 @@ export async function resolveDoiWithCrossref(value: string): Promise<DoiProvider
 
 export async function lookupIsbnWithOpenLibrary(value: string): Promise<IsbnProviderRecord> {
   const isbn = normalizeIsbn(value);
-  const url = 'https://openlibrary.org/api/books?bibkeys=' +
-    encodeURIComponent('ISBN:' + isbn) + '&format=json&jscmd=data';
-  const data = await requestProviderJson<Record<string, {
-    title?: string;
-    authors?: Array<{ name?: string }>;
-    publishers?: Array<{ name?: string }>;
-    publish_date?: string;
-    number_of_pages?: number;
-    cover?: { medium?: string };
-  }>>('OpenLibrary', url, { timeoutMs: 5000, maxRetries: 1 });
-  const item = data['ISBN:' + isbn];
+  const url = new URL('https://openlibrary.org/search.json');
+  url.searchParams.set('q', 'isbn:' + isbn);
+  url.searchParams.set('limit', '5');
+  url.searchParams.set(
+    'fields',
+    'key,title,author_name,publisher,publish_date,first_publish_year,isbn,number_of_pages_median,cover_i'
+  );
+  const contact = String(process.env['OPENLIBRARY_CONTACT_EMAIL'] || '').trim();
+  const data = await requestProviderJson<{
+    docs?: Array<{
+      key?: string;
+      title?: string;
+      isbn?: string[];
+      author_name?: string[];
+      publisher?: string[];
+      publish_date?: string[];
+      first_publish_year?: number;
+      number_of_pages_median?: number;
+      cover_i?: number;
+    }>;
+  }>('OpenLibrary', url.toString(), {
+    timeoutMs: 5000,
+    maxRetries: 1,
+    maxResponseBytes: 1_500_000,
+    headers: {
+      'User-Agent': 'Mam-Professor-Academic-Platform/1.0',
+      ...(contact ? { From: contact } : {})
+    }
+  });
+
+  const item = (data.docs || []).find(candidate =>
+    (candidate.isbn || []).some(candidateIsbn => {
+      try { return normalizeIsbn(candidateIsbn) === isbn; } catch { return false; }
+    })
+  );
   if (!item) return notFound('OpenLibrary', isbn);
   const title = item.title?.trim() || '';
   if (!title) {
@@ -203,14 +227,17 @@ export async function lookupIsbnWithOpenLibrary(value: string): Promise<IsbnProv
     );
   }
 
+  const coverUrl = Number.isInteger(item.cover_i)
+    ? 'https://covers.openlibrary.org/b/id/' + item.cover_i + '-M.jpg'
+    : undefined;
   return {
     isbn,
     title,
-    authors: (item.authors || []).map(author => String(author.name || '').trim()).filter(Boolean),
-    publisher: item.publishers?.[0]?.name?.trim() || '',
-    publishDate: item.publish_date?.trim() || '',
-    pages: Number.isFinite(item.number_of_pages) ? item.number_of_pages : undefined,
-    coverUrl: item.cover?.medium,
+    authors: (item.author_name || []).map(author => String(author || '').trim()).filter(Boolean),
+    publisher: item.publisher?.[0]?.trim() || '',
+    publishDate: item.publish_date?.[0]?.trim() || String(item.first_publish_year || ''),
+    pages: Number.isFinite(item.number_of_pages_median) ? item.number_of_pages_median : undefined,
+    coverUrl,
     description: 'Open Library metadata record for ISBN ' + isbn
   };
 }
