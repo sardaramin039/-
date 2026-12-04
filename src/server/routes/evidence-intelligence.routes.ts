@@ -3,7 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { requireAuth } from '../../middleware/auth';
 import { z } from 'zod';
 import { evidenceGroundingService } from '../services/evidence-grounding.service';
-import { enrichSourcesWithFullText } from '../services/full-text-evidence.service';
+import { enrichSourcesWithFullText, type FullTextEnrichmentSource } from '../services/full-text-evidence.service';
 import { sourceVerificationService } from '../services/source-verification.service';
 
 const evidenceChunkSchema = z.object({
@@ -80,7 +80,9 @@ export function createEvidenceIntelligenceRouter(
     try {
       // Retrieve open full text on the server, independently for each claim/source pair.
       // Never promote the request's chunkText or provenance flag to trusted evidence.
-      const sourceCandidates = parsed.data.evidenceChunks.map(toSourceCandidate);
+      type EvidenceSourceCandidate = ReturnType<typeof toSourceCandidate> & FullTextEnrichmentSource;
+      const sourceCandidates: EvidenceSourceCandidate[] =
+        parsed.data.evidenceChunks.map(toSourceCandidate);
       const enrichedSources = await Promise.all(sourceCandidates.map(async (source) => {
         const [enriched] = await enrichSourcesWithFullText([source], [source.claimText]);
         return enriched ?? source;
@@ -93,15 +95,25 @@ export function createEvidenceIntelligenceRouter(
 
       const groundedChunks = parsed.data.evidenceChunks.flatMap((chunk, index) => {
         const enriched = enrichedSources[index];
-        const report = verified.citationEligibleSources.find(source =>
-          source.sourceId === chunk.sourceId &&
-          source.evidenceText === (enriched as any)?.evidenceText &&
-          source.evidenceType === 'full-text' &&
-          source.evidenceProvenance === 'server-verified-fulltext' &&
-          Boolean(source.evidenceText?.trim())
+        // SourceVerificationService preserves input order in allReports. Pair by index
+        // so duplicate caller-controlled source IDs cannot reuse another claim's report.
+        const report = verified.allReports[index];
+        const matchedServerEvidence = Boolean(
+          report &&
+          report.sourceId === chunk.sourceId &&
+          report.citationEligible === true &&
+          report.identityStatus === 'verified' &&
+          report.evidenceStatus === 'verified' &&
+          report.evidenceType === 'full-text' &&
+          report.evidenceProvenance === 'server-verified-fulltext' &&
+          report.evidenceText === enriched?.evidenceText &&
+          report.verifiedClaimText === enriched?.claimText &&
+          report.evidenceUrl === enriched?.evidenceUrl &&
+          Boolean(report.evidenceText?.trim()) &&
+          Boolean(report.evidenceUrl?.trim())
         );
 
-        if (!report?.evidenceText) return [];
+        if (!matchedServerEvidence || !report?.evidenceText) return [];
 
         return [{
           sourceId: report.sourceId,
