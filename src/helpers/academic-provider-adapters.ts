@@ -237,8 +237,7 @@ export async function lookupIsbnWithOpenLibrary(value: string): Promise<IsbnProv
     publisher: item.publisher?.[0]?.trim() || '',
     publishDate: item.publish_date?.[0]?.trim() || String(item.first_publish_year || ''),
     pages: Number.isFinite(item.number_of_pages_median) ? item.number_of_pages_median : undefined,
-    coverUrl,
-    description: 'Open Library metadata record for ISBN ' + isbn
+    coverUrl
   };
 }
 
