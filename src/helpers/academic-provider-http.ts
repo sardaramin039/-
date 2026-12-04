@@ -85,13 +85,18 @@ function isTimeoutError(error: unknown): boolean {
     /timed? ?out|timeout|aborted/iu.test(candidate.message || '');
 }
 
-async function readBoundedBody(response: Response, maxBytes: number): Promise<string> {
+async function readBoundedBody(
+  provider: AcademicProviderName,
+  response: Response,
+  maxBytes: number,
+  attempt: number
+): Promise<string> {
   if (!response.body) {
     throw new AcademicProviderError(
-      'Crossref',
+      provider,
       'INVALID_RESPONSE',
-      'Provider returned an empty response body.',
-      { status: response.status, attempts: 1, retryable: false }
+      provider + ' returned an empty response body.',
+      { status: response.status, attempts: attempt, retryable: false }
     );
   }
 
@@ -106,7 +111,12 @@ async function readBoundedBody(response: Response, maxBytes: number): Promise<st
       totalBytes += result.value.byteLength;
       if (totalBytes > maxBytes) {
         await reader.cancel().catch(() => undefined);
-        throw new Error('PROVIDER_RESPONSE_TOO_LARGE');
+        throw new AcademicProviderError(
+          provider,
+          'RESPONSE_TOO_LARGE',
+          provider + ' response exceeded the configured size limit.',
+          { status: response.status, attempts: attempt, retryable: false }
+        );
       }
       chunks.push(result.value);
     }
@@ -194,21 +204,7 @@ export async function requestProviderJson<T>(
         );
       }
 
-      let body: string;
-      try {
-        body = await readBoundedBody(response, maxResponseBytes);
-      } catch (error) {
-        if (error instanceof AcademicProviderError) throw error;
-        if (error instanceof Error && error.message === 'PROVIDER_RESPONSE_TOO_LARGE') {
-          throw new AcademicProviderError(
-            provider,
-            'RESPONSE_TOO_LARGE',
-            provider + ' response exceeded the configured size limit.',
-            { status: response.status, attempts: attempt, retryable: false }
-          );
-        }
-        throw error;
-      }
+      const body = await readBoundedBody(provider, response, maxResponseBytes, attempt);
 
       try {
         return JSON.parse(body) as T;
