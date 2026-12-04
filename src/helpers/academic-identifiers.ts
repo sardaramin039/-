@@ -47,10 +47,9 @@ function extractIdentifierUrl(
 /** Canonical DOI in lower case; accepts DOI labels and doi.org resolver URLs. */
 export function normalizeDoi(value: string): string {
   let candidate = String(value ?? '').trim().normalize('NFKC');
+  candidate = candidate.replace(/^doi\s*:\s*/iu, '');
   if (/^https?:\/\//iu.test(candidate)) {
     candidate = extractIdentifierUrl(candidate, ['doi.org', 'dx.doi.org'], 'DOI');
-  } else {
-    candidate = candidate.replace(/^doi\s*:\s*/iu, '');
   }
 
   candidate = candidate.replace(/[.,;]+$/u, '').trim().toLowerCase();
