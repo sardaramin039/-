@@ -3,7 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { requireAuth } from '../../middleware/auth';
 import { z } from 'zod';
 import { evidenceGroundingService } from '../services/evidence-grounding.service';
-import { enrichSourcesWithFullText } from '../services/full-text-evidence.service';
+import { enrichSourcesWithFullText, type FullTextEnrichmentSource } from '../services/full-text-evidence.service';
 import { sourceVerificationService } from '../services/source-verification.service';
 
 const evidenceChunkSchema = z.object({
@@ -80,7 +80,9 @@ export function createEvidenceIntelligenceRouter(
     try {
       // Retrieve open full text on the server, independently for each claim/source pair.
       // Never promote the request's chunkText or provenance flag to trusted evidence.
-      const sourceCandidates = parsed.data.evidenceChunks.map(toSourceCandidate);
+      type EvidenceSourceCandidate = ReturnType<typeof toSourceCandidate> & FullTextEnrichmentSource;
+      const sourceCandidates: EvidenceSourceCandidate[] =
+        parsed.data.evidenceChunks.map(toSourceCandidate);
       const enrichedSources = await Promise.all(sourceCandidates.map(async (source) => {
         const [enriched] = await enrichSourcesWithFullText([source], [source.claimText]);
         return enriched ?? source;
