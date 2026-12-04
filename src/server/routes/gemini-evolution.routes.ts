@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { requireAuth } from '../../middleware/auth';
+import { requireRole } from '../middleware/rbac.middleware';
 import { getAutoEvolutionEngine, AdvancedGenerationOptions } from '../services/GeminiAutoEvolutionEngine';
 import { GeminiCoreEngine } from '../../lib/gemini/CoreEngine';
 import { buildLevelCalibratedBlueprint } from '../../lib/gemini/BlueprintAgent';
@@ -16,12 +18,27 @@ import {
 export function createGeminiEvolutionRouter(): Router {
   const router = Router();
 
-  router.get('/key-status', (_req, res) => {
+  // These expensive operations are never available to anonymous/guest callers.
+  // The five bounded guest-generation endpoints are enforced by the central AI access policy.
+  router.use([
+    '/smart-generate',
+    '/context-cache',
+    '/stream',
+    '/generate_embedding',
+    '/count-tokens',
+    '/cache-refresh',
+    '/grounded-supports',
+    '/poll-file',
+    '/audio-dictation',
+    '/audio-viva'
+  ], requireAuth);
+
+  router.get('/key-status', requireAuth, requireRole('admin', 'professor'), (_req, res) => {
     const keyCount = apiConfigService.getApiKeys().length;
     res.json({ success: true, configured: keyCount > 0, keyCount });
   });
 
-  router.get('/models', async (_req, res) => {
+  router.get('/models', requireAuth, async (_req, res) => {
     try {
       let models: { pro: string; flash: string };
       try {
