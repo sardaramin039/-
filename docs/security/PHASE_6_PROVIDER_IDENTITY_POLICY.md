@@ -5,7 +5,7 @@
 | Identifier | Canonical form | Provider adapter | Identity check |
 |---|---|---|---|
 | DOI | Lower-case DOI name | Crossref works API | Exact returned DOI plus bibliographic metadata |
-| ISBN-10 / ISBN-13 | Upper-case compact ISBN | Open Library Books API | Check digit, returned ISBN key, title and supplied author |
+| ISBN-10 / ISBN-13 | Upper-case compact ISBN | Open Library Search API | Check digit, returned ISBN key, title and supplied author |
 | ISSN | NNNN-NNNN | Crossref journals API | Check digit, exact returned ISSN, journal title and available publisher |
 | PMID | Decimal PubMed ID | NCBI ESummary | Exact returned UID plus title and supplied author/year |
 | PMCID | Upper-case PMC identifier | Europe PMC | Exact returned PMCID plus title and supplied author/year |
