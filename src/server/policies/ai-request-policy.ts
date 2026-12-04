@@ -169,3 +169,8 @@ export function validateAiRequestShape(path: string, body: unknown): string | nu
 
   return null;
 }
+
+export function boundedAiAttempts(raw: string | undefined, fallback = 2, maximum = 3): number {
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? Math.min(maximum, value) : fallback;
+}
