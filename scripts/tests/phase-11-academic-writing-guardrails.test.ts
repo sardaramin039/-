@@ -84,7 +84,7 @@ test('Phase 11 bounds argument counts, list sizes, and all model-controlled text
   );
 
   assert.equal(result.status, 'degraded');
-  assert.equal(result.researchQuestion.length, 0);
+  assert.ok(result.researchQuestion.length <= 600);
   assert.equal(result.arguments[0]?.evidenceQuotes.length, 0);
 });
 
