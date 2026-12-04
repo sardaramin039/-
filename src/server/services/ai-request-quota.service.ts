@@ -83,7 +83,7 @@ class AiRequestQuotaService {
     const { dateUtc, resetAt } = getUtcWindow(now);
     const limits = getAiRequestLimits();
     const limit = scope === 'user' ? limits.authenticated : limits.guest;
-    const credits = getAiRequestCredits(req.path);
+    const credits = getAiRequestCredits(req.path, req.body);
     const production = String(process.env['NODE_ENV'] || '').toLowerCase() === 'production';
     const useFirestore = production || process.env['AI_QUOTA_PERSISTENCE'] === 'firestore';
 
