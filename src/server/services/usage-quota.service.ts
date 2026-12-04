@@ -37,9 +37,9 @@ interface ReservationResult {
 const MAX_TRACKED_SUBJECTS = 10_000;
 const FIRESTORE_TIMEOUT_MS = 1_500;
 
-const parseLimit = (raw: string | undefined, fallback: number): number => {
+const parseLimit = (raw: string | undefined, fallback: number, maximum: number): number => {
   const n = Number(raw);
-  return Number.isSafeInteger(n) && n > 0 ? n : fallback;
+  return Number.isSafeInteger(n) && n > 0 ? Math.min(n, maximum) : fallback;
 };
 
 const getUtcDateInfo = (now = new Date()) => ({
@@ -81,7 +81,7 @@ class UsageQuotaService {
       return {
         key: `uid:${uid}`,
         scope: 'user',
-        limit: parseLimit(process.env['DAILY_WORD_QUOTA_AUTH'], 30_000)
+        limit: parseLimit(process.env['DAILY_WORD_QUOTA_AUTH'], 30_000, 100_000)
       };
     }
 
@@ -91,7 +91,7 @@ class UsageQuotaService {
     return {
       key: `ip:${ip}`,
       scope: 'session',
-      limit: parseLimit(process.env['DAILY_WORD_QUOTA_GUEST'], 8_000)
+      limit: parseLimit(process.env['DAILY_WORD_QUOTA_GUEST'], 8_000, 25_000)
     };
   }
 
@@ -235,8 +235,8 @@ function requestedWordReservation(req: Request): { words: number; error?: string
   const requested = candidates
     .map(value => Number(value))
     .find(value => Number.isSafeInteger(value) && value > 0);
-  const maximum = parseLimit(process.env['DAILY_WORD_QUOTA_MAX_REQUEST_WORDS'], 5_000);
-  const fallback = parseLimit(process.env['DAILY_WORD_QUOTA_RESERVE_WORDS'], 1_500);
+  const maximum = parseLimit(process.env['DAILY_WORD_QUOTA_MAX_REQUEST_WORDS'], 5_000, 5_000);
+  const fallback = parseLimit(process.env['DAILY_WORD_QUOTA_RESERVE_WORDS'], 1_500, maximum);
   const words = Math.floor(requested ?? fallback);
   if (words > maximum) {
     return { words, error: `The requested output reservation exceeds the per-request limit of ${maximum} words.` };
