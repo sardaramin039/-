@@ -167,6 +167,25 @@ function buildBaseReport(
   };
 }
 
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  mapper: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  const batchSize = Math.max(1, Math.floor(concurrency));
+  for (let offset = 0; offset < items.length; offset += batchSize) {
+    const batch = items.slice(offset, offset + batchSize);
+    const resolved = await Promise.all(
+      batch.map((item, index) => mapper(item, offset + index))
+    );
+    resolved.forEach((result, index) => {
+      results[offset + index] = result;
+    });
+  }
+  return results;
+}
+
 export class SourceVerificationService {
   public async verifySources(
     sources: InputSource[],
@@ -183,7 +202,15 @@ export class SourceVerificationService {
       source => source && typeof source.title === 'string'
     );
 
-    const reports = await Promise.all(uniqueSources.map(async (source): Promise<SourceVerificationReport> => {
+    // Bound external identity lookups per call and limit concurrent source batches.
+    // Inputs beyond the processing budget remain visible as unverified, never silently dropped.
+    const MAX_SOURCES_PER_VERIFICATION = 20;
+    const candidates = uniqueSources.slice(0, MAX_SOURCES_PER_VERIFICATION);
+    const deferredSources = uniqueSources.slice(MAX_SOURCES_PER_VERIFICATION);
+    const reports = await mapWithConcurrency(
+      candidates,
+      4,
+      async (source): Promise<SourceVerificationReport> => {
       const sourceId = String(
         source.id || source.sourceId || source.doi || source.isbn ||
         source.issn || source.pmid || source.pmcid || source.openAlexId || source.title
@@ -234,7 +261,30 @@ export class SourceVerificationService {
           providerError: identity.providerError
         }
       );
-    }));
+    );
+
+    const deferredReports = deferredSources.map(source => {
+      const sourceId = String(
+        source.id || source.sourceId || source.doi || source.isbn ||
+        source.issn || source.pmid || source.pmcid || source.openAlexId || source.title
+      ).trim();
+      return buildBaseReport(
+        source,
+        sourceId,
+        'unverified',
+        0,
+        'D',
+        0,
+        'سنووری پشتڕاستکردنەوەی هەر داواکاری ٢٠ سەرچاوەیە؛ ئەم تۆمارە نەخرایە پشکنینی دابینکەر و نابێت وەک Verified بەکاربهێنرێت.',
+        false,
+        undefined,
+        {
+          providerErrorCode: 'VERIFICATION_BATCH_LIMIT',
+          providerError: 'source verification processing budget'
+        }
+      );
+    });
+    reports.push(...deferredReports);
 
     const verifiedSources = reports.filter(
       report => report.identityStatus === 'verified' && !report.rejectedAsFabricated
