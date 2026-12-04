@@ -161,9 +161,17 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.url && req.url.startsWith('/api/local-storage/')) {
+    res.writeHead(410, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ success: false, code: 'LOCAL_STORAGE_ENDPOINT_REMOVED' }));
+    return;
+  }
+
   if (
     req.url &&
-    (req.url.startsWith('/api/gemini/') ||
+    (req.url.startsWith('/api/codebase-pdf') ||
+      req.url.startsWith('/api/codebase-word') ||
+      req.url.startsWith('/api/gemini/') ||
       req.url.startsWith('/api/rag/') ||
       req.url.startsWith('/api/generate_embedding') ||
       req.url.startsWith('/api/usage/') ||
