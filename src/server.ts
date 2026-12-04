@@ -45,6 +45,7 @@ import { getGeminiClient } from './server/services/gemini.service';
 import { rateLimiterMiddleware, authenticatedRateLimiterMiddleware } from './server/middleware/rate-limiter.middleware';
 import { securityHeadersMiddleware, promptSanitizerMiddleware, geminiApiKeyCheckMiddleware } from './server/middleware/security.middleware';
 import { requireAuth, optionalAuth } from './middleware/auth';
+import { requireCodebaseExportAccess } from './server/middleware/codebase-export-auth.middleware';
 import { agentsRouter } from './routes/agents.router';
 import { academicRouter as modularAcademicRouter } from './routes/academic.router';
 import { libraryRouter as modularLibraryRouter } from './routes/library.router';
@@ -67,6 +68,10 @@ app.disable('x-powered-by');
 
 // Security headers & strict CORS enforcement middleware
 app.use(securityHeadersMiddleware);
+
+app.get('/api/health', (_req, res) => {
+  res.status(200).json({ status: 'healthy', runtime: 'production-ssr' });
+});
 
 // WebSocket upgrade handler for Live API (handled before Angular SSR catch-all)
 app.use('/api', (req, res, next) => {
@@ -123,7 +128,7 @@ app.use('/api/gemini/write-subsection', usageQuotaWriteMiddleware, geminiApiKeyC
 app.use('/api/gemini/stream-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
 app.use('/api/gemini/verify-draft', geminiApiKeyCheckMiddleware);
 app.use('/api/gemini', createGeminiEvolutionRouter());
-app.use('/api', createCodebasePdfRouter());
+app.use('/api', requireAuth, requireCodebaseExportAccess, createCodebasePdfRouter());
 
 // Protected State & Workspace Persistence Endpoints (Strict Authentication Guard)
 app.use('/api/workspace', requireAuth, createResearchProjectStateRouter(getGeminiClient));
