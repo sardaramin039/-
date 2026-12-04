@@ -98,7 +98,7 @@ def escape_pdf(text):
 
 def get_source_files(root_dir):
     valid_exts = {'.ts', '.html', '.css', '.json', '.mjs', '.js', '.md', '.sql'}
-    ignored_dirs = {'node_modules', '.git', '.angular', 'dist', 'coverage', '.cache', 'tmp', 'public'}
+    ignored_dirs = {'node_modules', '.git', '.angular', 'dist', 'coverage', '.cache', 'tmp', 'public', 'private_exports'}
     
     # Core architectural priority files
     priority = [
@@ -244,19 +244,13 @@ def generate_pdf():
             pdf.add_page("\n".join(page_cmds).encode("ascii"))
             
     # Output paths
-    pub_dir = os.path.join(root, "public")
-    os.makedirs(pub_dir, exist_ok=True)
-    pdf_dest = os.path.join(pub_dir, "mam-professor-codebase.pdf")
+    private_dir = os.path.join(root, "private_exports")
+    os.makedirs(private_dir, exist_ok=True)
+    pdf_dest = os.path.join(private_dir, "mam-professor-codebase.pdf")
     
     print(f"Writing complete PDF with {len(pdf.page_ids)} pages...")
     pdf.build(pdf_dest)
     
-    # Also copy to dist/app/browser if it exists
-    dist_browser = os.path.join(root, "dist", "app", "browser")
-    if os.path.isdir(dist_browser):
-        import shutil
-        shutil.copyfile(pdf_dest, os.path.join(dist_browser, "mam-professor-codebase.pdf"))
-        
     size_mb = os.path.getsize(pdf_dest) / 1024 / 1024
     print(f"SUCCESS: Generated {pdf_dest} ({size_mb:.2f} MB, {len(pdf.page_ids)} pages, {len(files)} files, {total_lines_counted} lines).")
 
