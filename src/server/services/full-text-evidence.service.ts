@@ -365,17 +365,24 @@ export async function enrichSourcesWithFullText<T extends FullTextEnrichmentSour
           signal: AbortSignal.timeout(7000)
         });
         if (response.ok) {
-          const xml = await response.text();
-          const match = findExcerpts(cleanFullText(xml), claims);
-          if (match.excerpt) {
-            return markServerVerifiedFullText({
-              ...source,
-              claimText: match.claim,
-              evidenceText: match.excerpt,
-              evidenceType: 'full-text',
-              evidenceProvenance: 'server-verified-fulltext',
-              evidenceUrl: url
-            }) as T & Partial<FullTextEnrichmentSource>;
+          const contentType = response.headers.get('content-type') || '';
+          const isXml =
+            /^(?:application|text)\/(?:xml|[a-z0-9.+-]+\+xml)(?:;|$)/iu.test(contentType.trim());
+          const xml = isXml
+            ? await readLimitedResponseBody(response, 5 * 1024 * 1024)
+            : '';
+          if (xml) {
+            const match = findExcerpts(cleanFullText(xml), claims);
+            if (match.excerpt) {
+              return markServerVerifiedFullText({
+                ...source,
+                claimText: match.claim,
+                evidenceText: match.excerpt,
+                evidenceType: 'full-text',
+                evidenceProvenance: 'server-verified-fulltext',
+                evidenceUrl: url
+              }) as T & Partial<FullTextEnrichmentSource>;
+            }
           }
         }
       }
