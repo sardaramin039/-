@@ -113,7 +113,7 @@ test('all Gemini generation engines enforce bounded output tokens and key retrie
     assert.doesNotMatch(source, /65536/u, name);
     assert.doesNotMatch(source, /Math\.max\(requestedMaxOutputTokens, thinkingBudget \+ 4096\)/u, name);
   }
-  assert.match(coreEngine, /boundedGeminiAttempts/u);
+  assert.match(coreEngine, /boundedAiAttempts/u);
   assert.match(evolutionEngine, /boundedAttemptCount/u);
 });
 
