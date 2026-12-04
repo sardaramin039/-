@@ -191,7 +191,13 @@ async function searchCrossrefMetadata(source: SourceIdentityInput): Promise<Prov
       }>;
     };
   }>('Crossref', 'https://api.crossref.org/works?query.bibliographic=' +
-    encodeURIComponent(query) + '&rows=5', { timeoutMs: 5000, maxRetries: 1 });
+    encodeURIComponent(query) + '&rows=5' +
+    (process.env['CROSSREF_MAILTO'] ? '&mailto=' + encodeURIComponent(process.env['CROSSREF_MAILTO'].trim()) : ''),
+    {
+      timeoutMs: 5000,
+      maxRetries: 1,
+      headers: { 'User-Agent': 'Mam-Professor-Academic-Platform/1.0' }
+    });
 
   const inputAuthors = sourceAuthors(source);
   const inputYear = sourceYear(source);
