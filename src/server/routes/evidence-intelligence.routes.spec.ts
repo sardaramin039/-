@@ -123,6 +123,7 @@ describe('Evidence Intelligence server-owned evidence boundary', () => {
       sources.map(source => ({
         ...source,
         evidenceText: serverEvidence,
+        evidenceUrl: 'https://www.ebi.ac.uk/europepmc/fullTextXML/PMC123456',
         evidenceType: 'full-text',
         evidenceProvenance: 'server-verified-fulltext'
       }))
@@ -135,6 +136,8 @@ describe('Evidence Intelligence server-owned evidence boundary', () => {
         author: String(source.author),
         year: String(source.year),
         evidenceText: String(source.evidenceText),
+        verifiedClaimText: String(source.claimText),
+        evidenceUrl: String(source.evidenceUrl),
         evidenceType: 'full-text',
         evidenceProvenance: 'server-verified-fulltext',
         identityStatus: 'verified',
@@ -174,6 +177,72 @@ describe('Evidence Intelligence server-owned evidence boundary', () => {
       expect.any(Function)
     );
     expect(JSON.stringify(mocks.generateGroundedContent.mock.calls[0])).not.toContain(requestChunk.chunkText);
+  });
+
+  it('does not reuse a verified report for a different claim with the same caller-controlled source ID', async () => {
+    const serverEvidence = 'The intervention improved learning outcomes in the controlled study and produced measurable gains.';
+    mocks.enrichSourcesWithFullText.mockImplementationOnce(async (sources: Array<Record<string, unknown>>) =>
+      sources.map(source => ({
+        ...source,
+        evidenceText: serverEvidence,
+        evidenceUrl: 'https://www.ebi.ac.uk/europepmc/fullTextXML/PMC123456',
+        evidenceType: 'full-text',
+        evidenceProvenance: 'server-verified-fulltext'
+      }))
+    );
+    mocks.verifySources.mockImplementationOnce(async (sources: Array<Record<string, unknown>>) => {
+      const first = sources[0];
+      const second = sources[1];
+      const report = (source: Record<string, unknown>, verifiedClaimText: string) => ({
+        sourceId: String(source.sourceId),
+        sourceTitle: String(source.title),
+        author: String(source.author),
+        year: String(source.year),
+        evidenceText: String(source.evidenceText),
+        verifiedClaimText,
+        evidenceUrl: String(source.evidenceUrl),
+        evidenceType: 'full-text',
+        evidenceProvenance: 'server-verified-fulltext',
+        identityStatus: 'verified',
+        evidenceStatus: 'verified',
+        citationEligible: true
+      });
+      const firstReport = report(first, String(first.claimText));
+      // Simulate a mismatched/duplicated verification receipt for the second input.
+      const secondReport = report(second, String(first.claimText));
+      return {
+        verifiedSources: [firstReport, secondReport],
+        citationEligibleSources: [firstReport, secondReport],
+        rejectedSources: [],
+        unverifiedSources: [],
+        allReports: [firstReport, secondReport],
+        rejectedSourcesCount: 0
+      };
+    });
+
+    const secondChunk = {
+      ...requestChunk,
+      claimText: 'A different claim that was not matched in the retrieved full text.'
+    };
+    const response = await fetch(`${await getBaseUrl()}/api/evidence/grounded_generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        topic: 'Learning',
+        prompt: 'Write an evidence-grounded paragraph.',
+        evidenceChunks: [requestChunk, secondChunk]
+      })
+    });
+
+    expect(response.status).toBe(200);
+    const groundedChunks = mocks.generateGroundedContent.mock.calls[0]?.[2];
+    expect(groundedChunks).toHaveLength(1);
+    expect(groundedChunks[0]).toEqual(expect.objectContaining({
+      sourceId: 'SRC-1',
+      chunkText: serverEvidence,
+      provenance: 'server-verified-fulltext',
+      verificationStatus: 'verified'
+    }));
   });
 
   it('rejects more than ten evidence chunks to bound server-side lookups', async () => {
