@@ -304,8 +304,8 @@ export async function resolveSourceIdentity(
       status: 'rejected',
       provider: providerError.provider,
       metadataAccuracy: 0,
-      details: providerError.provider + ' did not find the supplied identifier (' + providerError.code + ').',
-      rejectedAsFabricated: true,
+      details: providerError.provider + ' did not find the supplied identifier (' + providerError.code + '). The identity cannot be verified; absence from one provider alone is not proof of fabrication.',
+      rejectedAsFabricated: false,
       rejectionReason: providerError.message,
       providerErrorCode: providerError.code,
       providerError: providerError.provider
@@ -341,7 +341,7 @@ export async function resolveSourceIdentity(
       matchThreshold: Math.round(mismatch.match.threshold * 100),
       metadataAccuracy: Math.round(mismatch.match.score * 100),
       details: mismatch.record.provider + ' record does not match the submitted source metadata: ' + mismatch.match.details + '.',
-      rejectedAsFabricated: true,
+      rejectedAsFabricated: false,
       rejectionReason: 'Provider identity and submitted bibliographic metadata conflict.',
       canonicalRecord: mismatch.record
     };
