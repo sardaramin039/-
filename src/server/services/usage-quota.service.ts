@@ -199,7 +199,7 @@ class UsageQuotaService {
         const snap = await transaction.get(ref);
         const current = Math.max(0, Math.floor(Number(snap.data()?.['usedWords']) || 0));
         const withoutReservation = Math.max(0, current - reservation.reservedWords);
-        const nextUsed = Math.min(reservation.limit, withoutReservation + actual);
+        const nextUsed = withoutReservation + actual;
         transaction.set(ref, {
           scope: reservation.scope,
           dateUtc: reservation.dateUtc,
@@ -346,7 +346,7 @@ export async function usageQuotaWriteMiddleware(req: Request, res: Response, nex
     const chargedWords = mayRelease
       ? 0
       : res.statusCode < 400
-        ? Math.min(observedOutputWords, reservation.reservedWords)
+        ? observedOutputWords
         : reservation.reservedWords;
 
     void usageQuotaService.settleReservation(reservation, chargedWords).catch(error => {
