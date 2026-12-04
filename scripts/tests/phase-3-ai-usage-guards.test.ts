@@ -30,6 +30,8 @@ test('AI route cost tiers classify expensive, generation and utility calls', () 
   assert.equal(getAiRequestCredits('/gemini/write-subsection'), 3);
   assert.equal(getAiRequestCredits('/library/ocr'), 3);
   assert.equal(getAiRequestCredits('/gemini/models'), 1);
+  assert.equal(getAiRequestCredits('/deep_research_agent', { prompt: 'x'.repeat(100_000) }), 7);
+  assert.equal(getAiRequestCredits('/library/ocr', { image: 'x'.repeat(2_000_000) }), 8);
 });
 
 test('AI output-token policy has a hard ceiling and validates top-level and nested configs', () => {
@@ -37,6 +39,9 @@ test('AI output-token policy has a hard ceiling and validates top-level and nest
   process.env['AI_MAX_OUTPUT_TOKENS'] = '64';
   try {
     assert.equal(getAiRequestLimits().maxOutputTokens, 64);
+    process.env['AI_MAX_OUTPUT_TOKENS'] = '999999';
+    assert.equal(getAiRequestLimits().maxOutputTokens, 16_384);
+    process.env['AI_MAX_OUTPUT_TOKENS'] = '64';
     assert.equal(validateAiRequestShape('/gemini/smart-generate', { maxOutputTokens: 65 }) !== null, true);
     assert.equal(validateAiRequestShape('/gemini/smart-generate', { thinkingBudgetTokens: 65 }) !== null, true);
     assert.equal(validateAiRequestShape('/gemini/smart-generate', { config: { maxOutputTokens: 65 } }) !== null, true);
