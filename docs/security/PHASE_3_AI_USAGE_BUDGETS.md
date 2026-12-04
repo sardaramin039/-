@@ -30,14 +30,15 @@ This phase introduces application-level controls for bursts, daily AI request vo
 | Model fallback attempts | 2 | `GEMINI_MAX_MODEL_ATTEMPTS` (hard-capped at 3) |
 | Retries per key | 1 | `GEMINI_RETRY_ATTEMPTS_PER_KEY` (hard-capped at 2) |
 
-All daily windows reset at 00:00 UTC. The guest quota is keyed to the server-observed request IP; a caller-provided session header is not accepted as the quota identity. Request credits also scale with serialized request size: normal AI payloads add one credit for every additional 50 KB beyond the first 50 KB, while OCR payloads add five credits for every additional MB beyond the first MB. Deployments behind a reverse proxy must configure Express proxy trust correctly so `req.ip` is derived only from trusted proxy headers.
+All daily windows reset at 00:00 UTC. The guest quota is keyed to the server-observed request IP; a caller-provided session header is not accepted as the quota identity. Request credits also scale with serialized request size: normal AI payloads add one credit for every additional 50 KB beyond the first 50 KB, while OCR payloads add five credits for every additional MB beyond the first MB. Deployments behind a reverse proxy must configure Express proxy trust correctly so `req.ip` is derived only from trusted proxy headers. Never enable broad proxy trust when requests can reach the Node server directly.
 
 ## Enforcement
 
 - A shared AI endpoint policy classifies AI routes and assigns application credits, including additional credits for large text and OCR payloads.
 - `GET /api/usage/ai-quota` returns the current daily AI credit usage without consuming credits; the existing `GET /api/usage/quota` remains the word-quota view.
 - Production and local API entry points apply optional authentication, authenticated burst limiting, and daily AI credit reservation before API route handlers.
-- The production daily AI credit store uses Firestore transactions. In production, quota-store failure returns HTTP 503 rather than silently permitting a request.
+- The production daily AI credit store uses Firestore transactions with a bounded read/write timeout. In production, quota-store failure returns HTTP 503 rather than silently permitting a request.
+- Daily quota documents contain an `expireAt` timestamp 30 days after the relevant UTC reset. Configure Firestore TTL on the `expireAt` field for both `ai_request_quotas` and `usage_quotas`; merely writing this field does not delete documents unless the TTL policy is enabled.
 - The word quota reserves a conservative estimate before the two principal subsection-writing endpoints invoke Gemini, then settles it against observed output. Failed provider requests retain the reservation conservatively because the provider may already have processed and billed the request.
 - Gemini clients, CoreEngine, and AutoEvolutionEngine clamp output tokens and limit retry/key-rotation behavior. Invalid/malformed requests do not trigger broad retry loops.
 - AI request bodies are measured before provider invocation; configurable byte limits apply to normal AI requests and OCR requests.
