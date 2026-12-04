@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Router, Request, Response, NextFunction } from 'express';
 import { adminDb } from '../../lib/firebase-admin';
 import type { AuthRequest } from '../../middleware/auth';
+import { aiRequestQuotaService } from './ai-request-quota.service';
 
 export interface QuotaSnapshot {
   scope: 'user' | 'session';
@@ -359,6 +360,20 @@ export async function usageQuotaWriteMiddleware(req: Request, res: Response, nex
 
 export function createUsageQuotaRouter(): Router {
   const router = Router();
+  router.get('/ai-quota', async (req: Request, res: Response) => {
+    try {
+      const snapshot = await aiRequestQuotaService.getSnapshot(req);
+      if (String(process.env['NODE_ENV'] || '').toLowerCase() === 'production' && snapshot.persistence !== 'firestore') {
+        res.status(503).json({ success: false, code: 'AI_QUOTA_STORE_UNAVAILABLE' });
+        return;
+      }
+      res.json({ success: true, ...snapshot });
+    } catch (error) {
+      console.error('[AiRequestQuota] Unable to read daily AI credit quota:', error);
+      res.status(503).json({ success: false, code: 'AI_QUOTA_STORE_UNAVAILABLE' });
+    }
+  });
+
   router.get('/quota', async (req: Request, res: Response) => {
     try {
       const snapshot = await usageQuotaService.getSnapshotAsync(req);
