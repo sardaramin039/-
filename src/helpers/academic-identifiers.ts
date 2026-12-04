@@ -16,7 +16,7 @@ function invalid(kind: AcademicIdentifierKind, value: unknown): never {
   const printable = String(value ?? '').trim().slice(0, 120) || '(empty)';
   throw new AcademicIdentifierValidationError(
     kind,
-    `Invalid ${kind} identifier: ${printable}`
+    'Invalid ' + kind + ' identifier: ' + printable
   );
 }
 
@@ -38,7 +38,7 @@ function extractIdentifierUrl(
     ) {
       return invalid(kind, value);
     }
-    return decodeURIComponent(url.pathname.replace(/^\\/+|\\/+$/gu, ''));
+    return decodeURIComponent(url.pathname.replace(/^\/+|\/+$/gu, ''));
   } catch {
     return invalid(kind, value);
   }
@@ -47,17 +47,17 @@ function extractIdentifierUrl(
 /** Canonical DOI in lower case; accepts DOI labels and doi.org resolver URLs. */
 export function normalizeDoi(value: string): string {
   let candidate = String(value ?? '').trim().normalize('NFKC');
-  if (/^https?:\\/\\//iu.test(candidate)) {
+  if (/^https?:\/\//iu.test(candidate)) {
     candidate = extractIdentifierUrl(candidate, ['doi.org', 'dx.doi.org'], 'DOI');
   } else {
-    candidate = candidate.replace(/^doi\\s*:\\s*/iu, '');
+    candidate = candidate.replace(/^doi\s*:\s*/iu, '');
   }
 
   candidate = candidate.replace(/[.,;]+$/u, '').trim().toLowerCase();
   if (
     candidate.length > 2048 ||
-    /[\\s\\u0000-\\u001f\\u007f]/u.test(candidate) ||
-    !/^10\\.\\d{4,9}\\/[^\\s]+$/u.test(candidate)
+    /[\s\u0000-\u001f\u007f]/u.test(candidate) ||
+    !/^10\.\d{4,9}\/[^\s]+$/u.test(candidate)
   ) {
     return invalid('DOI', value);
   }
@@ -69,14 +69,14 @@ function compactSerialIdentifier(value: string, kind: 'ISBN' | 'ISSN'): string {
     .trim()
     .normalize('NFKC')
     .replace(/[‐‑‒–—−]/gu, '-')
-    .replace(new RegExp(`^${kind}\\\\s*:\\\\s*`, 'iu'), '');
-  if (!/^[0-9xX\\s-]+$/u.test(normalized)) return invalid(kind, value);
-  return normalized.replace(/[\\s-]/gu, '').toUpperCase();
+    .replace(new RegExp('^' + kind + '\\s*:\\s*', 'iu'), '');
+  if (!/^[0-9xX\s-]+$/u.test(normalized)) return invalid(kind, value);
+  return normalized.replace(/[\s-]/gu, '').toUpperCase();
 }
 
 export function normalizeIsbn(value: string): string {
   const isbn = compactSerialIdentifier(value, 'ISBN');
-  const validShape = /^\\d{9}[\\dX]$/u.test(isbn) || /^\\d{13}$/u.test(isbn);
+  const validShape = /^\d{9}[\dX]$/u.test(isbn) || /^\d{13}$/u.test(isbn);
   if (!validShape || (isbn.length === 13 && !/^97[89]/u.test(isbn))) {
     return invalid('ISBN', value);
   }
@@ -95,7 +95,7 @@ export function normalizeIsbn(value: string): string {
 
 export function normalizeIssn(value: string): string {
   const compact = compactSerialIdentifier(value, 'ISSN');
-  if (!/^\\d{7}[\\dX]$/u.test(compact)) return invalid('ISSN', value);
+  if (!/^\d{7}[\dX]$/u.test(compact)) return invalid('ISSN', value);
 
   const weighted = compact.slice(0, 7).split('').reduce(
     (sum, digit, index) => sum + Number(digit) * (8 - index), 0
@@ -103,43 +103,43 @@ export function normalizeIssn(value: string): string {
   const remainder = weighted % 11;
   const expected = remainder === 0 ? '0' : remainder === 1 ? 'X' : String(11 - remainder);
   if (compact[7] !== expected) return invalid('ISSN', value);
-  return `${compact.slice(0, 4)}-${compact.slice(4)}`;
+  return compact.slice(0, 4) + '-' + compact.slice(4);
 }
 
 export function normalizePmid(value: string): string {
   let candidate = String(value ?? '').trim().normalize('NFKC');
-  if (/^https?:\\/\\//iu.test(candidate)) {
+  if (/^https?:\/\//iu.test(candidate)) {
     candidate = extractIdentifierUrl(candidate, ['pubmed.ncbi.nlm.nih.gov'], 'PMID')
-      .replace(/\\/$/u, '');
+      .replace(/\/$/u, '');
   } else {
-    candidate = candidate.replace(/^PMID\\s*:\\s*/iu, '');
+    candidate = candidate.replace(/^PMID\s*:\s*/iu, '');
   }
-  if (!/^\\d{1,12}$/u.test(candidate)) return invalid('PMID', value);
+  if (!/^\d{1,12}$/u.test(candidate)) return invalid('PMID', value);
   return candidate;
 }
 
 export function normalizePmcid(value: string): string {
   let candidate = String(value ?? '').trim().normalize('NFKC');
-  if (/^https?:\\/\\//iu.test(candidate)) {
+  if (/^https?:\/\//iu.test(candidate)) {
     const path = extractIdentifierUrl(
       candidate,
       ['pmc.ncbi.nlm.nih.gov', 'www.ncbi.nlm.nih.gov'],
       'PMCID'
     );
-    const match = path.match(/(?:articles\\/)?(PMC\\d{1,10})$/iu);
+    const match = path.match(/(?:articles\/)?(PMC\d{1,10})$/iu);
     candidate = match?.[1] || '';
   } else {
-    candidate = candidate.replace(/^PMCID\\s*:\\s*/iu, '');
+    candidate = candidate.replace(/^PMCID\s*:\s*/iu, '');
   }
-  if (!/^PMC\\d{1,10}$/iu.test(candidate)) return invalid('PMCID', value);
+  if (!/^PMC\d{1,10}$/iu.test(candidate)) return invalid('PMCID', value);
   return candidate.toUpperCase();
 }
 
 export function normalizeOpenAlexId(value: string): string {
   let candidate = String(value ?? '').trim().normalize('NFKC');
-  if (/^https?:\\/\\//iu.test(candidate)) {
+  if (/^https?:\/\//iu.test(candidate)) {
     candidate = extractIdentifierUrl(candidate, ['openalex.org', 'www.openalex.org'], 'OpenAlex');
   }
-  if (!/^W\\d+$/iu.test(candidate)) return invalid('OpenAlex', value);
+  if (!/^W\d+$/iu.test(candidate)) return invalid('OpenAlex', value);
   return candidate.toUpperCase();
 }
