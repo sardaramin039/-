@@ -103,11 +103,14 @@ export function getGeminiClient(): GoogleGenAI {
         const maxKeyAttempts = Math.min(keys.length, boundedAttempts(process.env['GEMINI_MAX_KEY_ATTEMPTS'], 2, 3));
         const maxModelAttempts = boundedAttempts(process.env['GEMINI_MAX_MODEL_ATTEMPTS'], 2, 3);
         const maxRetriesPerKey = boundedAttempts(process.env['GEMINI_RETRY_ATTEMPTS_PER_KEY'], 1, 2);
+        const maxTotalAttempts = boundedAttempts(process.env['GEMINI_MAX_TOTAL_ATTEMPTS'], 4, 6);
+        let totalAttempts = 0;
         const modelSequence = [targetModel, discovered.flash, discovered.pro]
           .filter((v, i, a) => a.indexOf(v) === i)
           .slice(0, maxModelAttempts);
 
         for (const currentTargetModel of modelSequence) {
+          if (totalAttempts >= maxTotalAttempts) break;
           let currentParams = { ...typedParams, model: currentTargetModel };
           if (!currentParams['config'] || typeof currentParams['config'] !== 'object') {
             currentParams = { ...currentParams, config: {} };
@@ -142,7 +145,7 @@ export function getGeminiClient(): GoogleGenAI {
             currentParams = { ...currentParams, config: cleanedConfig };
           }
 
-          for (let attempt = 0; attempt < maxKeyAttempts; attempt++) {
+          for (let attempt = 0; attempt < maxKeyAttempts && totalAttempts < maxTotalAttempts; attempt++) {
             const activeIndex = (index + attempt) % keys.length;
             const activeClient = geminiClientsPool[activeIndex] as unknown as RobustGoogleGenAI;
 
@@ -150,7 +153,8 @@ export function getGeminiClient(): GoogleGenAI {
             let success = false;
             let result: unknown = null;
 
-            for (let retry = 0; retry < maxRetriesPerKey; retry++) {
+            for (let retry = 0; retry < maxRetriesPerKey && totalAttempts < maxTotalAttempts; retry++) {
+              totalAttempts++;
               try {
                 if (activeIndex === index) {
                   result = await originalGenerateContent(currentParams as unknown as Parameters<typeof client.models.generateContent>[0]);
@@ -217,7 +221,7 @@ export function getGeminiClient(): GoogleGenAI {
           }
         }
         const finalMsg = lastError instanceof Error ? lastError.message : String(lastError);
-        throw new Error(`All ${keys.length} API keys and fallback models in the pool failed. Last error: ${finalMsg}`);
+        throw new Error(`All ${totalAttempts} bounded provider attempts across selected API keys and fallback models failed. Last error: ${finalMsg}`);
       };
 
       robustClient._originalGenerateContent = originalGenerateContent as (params: unknown) => Promise<unknown>;
