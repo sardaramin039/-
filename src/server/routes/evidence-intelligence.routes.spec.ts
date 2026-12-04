@@ -191,8 +191,8 @@ describe('Evidence Intelligence server-owned evidence boundary', () => {
       }))
     );
     mocks.verifySources.mockImplementationOnce(async (sources: Array<Record<string, unknown>>) => {
-      const first = sources[0];
-      const second = sources[1];
+      const first = sources[0] ?? {};
+      const second = sources[1] ?? {};
       const report = (source: Record<string, unknown>, verifiedClaimText: string) => ({
         sourceId: String(source.sourceId),
         sourceTitle: String(source.title),
