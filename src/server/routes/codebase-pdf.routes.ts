@@ -8,7 +8,7 @@ const execFileAsync = promisify(execFile);
 
 export function createCodebasePdfRouter(): Router {
   const router = Router();
-  const pdfPath = join(process.cwd(), 'public', 'mam-professor-codebase.pdf');
+  const pdfPath = join(process.cwd(), 'private_exports', 'mam-professor-codebase.pdf');
   const scriptPath = join(process.cwd(), 'scripts', 'generate_codebase_pdf.py');
 
   // Trigger regeneration of the codebase PDF with latest files
@@ -34,7 +34,7 @@ export function createCodebasePdfRouter(): Router {
   router.get('/codebase-pdf', async (req, res) => {
     try {
       if (!existsSync(pdfPath)) {
-        await execAsync(`python3 ${scriptPath}`);
+        await execFileAsync('python3', [scriptPath], { cwd: process.cwd(), timeout: 30_000 });
       }
 
       if (!existsSync(pdfPath)) {
@@ -57,7 +57,7 @@ export function createCodebasePdfRouter(): Router {
 
   // Download the complete codebase as a Word (.doc) document
   router.get('/codebase-word', (req, res) => {
-    const wordPath = join(process.cwd(), 'public', 'mam-professor-codebase.doc');
+    const wordPath = join(process.cwd(), 'private_exports', 'mam-professor-codebase.doc');
     if (existsSync(wordPath)) {
       const stats = statSync(wordPath);
       res.setHeader('Content-Type', 'application/msword; charset=utf-8');
@@ -67,7 +67,7 @@ export function createCodebasePdfRouter(): Router {
       createReadStream(wordPath).pipe(res);
       return;
     }
-    res.redirect('/api/codebase-word');
+    res.status(404).json({ error: 'فایلی Wordی codebase بەردەست نییە.' });
   });
 
   return router;
