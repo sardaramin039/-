@@ -32,6 +32,11 @@ const AI_PATH_PREFIXES = [
   '/construct_methodology',
   '/multi_agent_pipeline',
   '/research_intelligence',
+  '/research_',
+  '/citation_',
+  '/fact_',
+  '/kurdish_',
+  '/export_',
   '/research_timeline',
   '/mind_map_generator',
   '/auto_outline_generator',
@@ -107,8 +112,12 @@ const STANDARD_GENERATION_PATHS = [
   '/suggest_sources',
   '/quick_suggest_sources',
   '/research_timeline',
-  '/scholarly-evidence',
-  '/research-methods-lab'
+  '/research_',
+  '/citation_',
+  '/fact_',
+  '/kurdish_',
+  '/export_',
+  '/scholarly-evidence'
 ] as const;
 
 // Only these bounded generation endpoints intentionally allow guest access.
@@ -129,7 +138,7 @@ function normalizePath(path: string): string {
 function matchesPath(path: string, prefix: string): boolean {
   return path === prefix ||
     path.startsWith(`${prefix}/`) ||
-    (prefix.endsWith('_') && path.startsWith(prefix));
+    ((prefix.endsWith('_') || prefix.endsWith('-')) && path.startsWith(prefix));
 }
 
 export function isAiPath(path: string): boolean {
