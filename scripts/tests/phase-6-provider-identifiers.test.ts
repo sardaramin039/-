@@ -235,7 +235,7 @@ test('PubMed, Europe PMC, and OpenAlex adapters normalize and verify provider id
         }
       });
     }
-    if (url.includes('europepmc.org/webservices/rest/search')) {
+    if (url.includes('/europepmc/webservices/rest/search')) {
       return jsonResponse({
         resultList: {
           result: [{
