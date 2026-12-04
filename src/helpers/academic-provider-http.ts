@@ -159,12 +159,10 @@ export async function requestProviderJson<T>(
   for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
     let response: Response | undefined;
     try {
+      const headers = new Headers(options.headers);
+      if (!headers.has('Accept')) headers.set('Accept', 'application/json');
       response = await fetcher(url, {
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': 'Mam-Professor-Academic-Platform/1.0',
-          ...Object.fromEntries(new Headers(options.headers).entries())
-        },
+        headers,
         signal: AbortSignal.timeout(timeoutMs)
       });
 
