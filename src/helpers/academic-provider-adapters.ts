@@ -87,6 +87,12 @@ function extractYear(...values: Array<unknown>): string {
   return '';
 }
 
+function toAuthors(values: Array<{ given?: string; family?: string }> | undefined): string[] {
+  return (values || [])
+    .map(value => [value.given, value.family].filter(Boolean).join(' ').trim())
+    .filter(Boolean);
+}
+
 function notFound(provider: 'Crossref' | 'OpenLibrary' | 'NCBI PubMed' | 'Europe PMC' | 'OpenAlex', id: string): never {
   throw new AcademicProviderError(
     provider,
