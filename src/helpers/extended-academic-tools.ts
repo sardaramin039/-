@@ -11,6 +11,7 @@ import {
 } from './academic-provider-adapters';
 
 export { AcademicProviderError } from './academic-provider-http';
+export { AcademicIdentifierValidationError } from './academic-identifiers';
 export {
   normalizeDoi,
   normalizeIsbn,
