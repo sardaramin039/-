@@ -42,18 +42,25 @@ function countOccurrences(text: string, fragment: string): number {
 }
 
 function protectedFragments(text: string): string[] {
-  const matches = [
-    ...(text.match(/\[[0-9٠-٩۰-۹]+(?:\s*[,;]\s*[0-9٠-٩۰-۹]+)*\]/gu) || []),
-    ...(text.match(/\([^()\n]{1,160}\b(?:19|20)\d{2}[a-z]?\)/giu) || []),
-    ...(text.match(/\b10\.\d{4,9}\/[^\s<>"']+/giu) || []),
-    ...(text.match(/https?:\/\/[^\s<>"']+/giu) || []),
-    ...(text.match(/\bISBN(?:-1[03])?:?\s*[0-9X-]{10,20}\b/giu) || []),
-    ...(text.match(/\bISSN:?\s*[0-9X-]{8,10}\b/giu) || []),
-    ...(text.match(/[0-9٠-٩۰-۹]+(?:[.,٫٬][0-9٠-٩۰-۹]+)?\s*%?/gu) || [])
+  const patterns = [
+    /\{\{\s*(?:CITE|CITATION|REF)[^{}]*\}\}/giu,
+    /\[\^[^\]\n]+\]/gu,
+    /\[@[^\]\n]+\]/gu,
+    /\[(?:[0-9٠-٩۰-۹]+(?:\s*[,;–-]\s*[0-9٠-٩۰-۹]+)*)\]/gu,
+    /\([^()\n]{1,160}\b(?:19|20)\d{2}[a-z]?\)/giu,
+    /\b[\p{L}][\p{L}'’.-]*(?:\s+(?:&|and)\s+[\p{L}][\p{L}'’.-]*)?(?:\s+et\s+al\.)?\s*\(\s*(?:19|20)\d{2}[a-z]?\s*\)/giu,
+    /\b10\.\d{4,9}\/[^\s<>"']+/giu,
+    /https?:\/\/[^\s<>"']+/giu,
+    /\bISBN(?:-1[03])?:?\s*[0-9X-]{10,20}\b/giu,
+    /\bISSN:?\s*[0-9X-]{8,10}\b/giu,
+    /\b(?:19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])\b/gu,
+    /\b(?:0?[1-9]|[12]\d|3[01])[-/.](?:0?[1-9]|1[0-2])[-/.](?:19|20)\d{2}\b/gu,
+    /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+(?:19|20)\d{2}\b/giu,
+    /\b\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(?:19|20)\d{2}\b/giu,
+    /[0-9٠-٩۰-۹]+(?:[.,٫٬][0-9٠-٩۰-۹]+)?\s*%?/gu
   ];
-  return matches.filter(Boolean);
+  return patterns.flatMap(pattern => Array.from(text.matchAll(pattern), match => match[0]));
 }
-
 function protectedMaterialPreserved(original: string, candidate: string): boolean {
   const allFragments = new Set([
     ...protectedFragments(original),
@@ -80,6 +87,7 @@ function safeIssues(value: unknown): KurdishLanguageIssue[] {
       typeof type !== 'string' ||
       !VALID_ISSUE_TYPES.has(type as KurdishLanguageIssue['type']) ||
       !originalText || !suggestedText || !explanationKurdish ||
+      !protectedMaterialPreserved(originalText, suggestedText) ||
       originalText.length > 1_000 || suggestedText.length > 1_000 ||
       explanationKurdish.length > 2_000
     ) continue;
@@ -112,11 +120,12 @@ export class KurdishAcademicLanguageService {
     text: string,
     getGeminiClient: () => GoogleGenAI
   ): Promise<KurdishLanguageAnalysis> {
-    const original = normalizeInput(text);
-    if (!original) {
+    const original = typeof text === 'string' ? text : '';
+    const normalizedSource = normalizeInput(original);
+    if (!normalizedSource) {
       return degradedResult('', 'دەقی بەتاڵە؛ پشکنینی زمانی ئەکادیمی ئەنجام نەدرا.');
     }
-    if (original.length > MAX_INPUT_LENGTH) {
+    if (normalizedSource.length > MAX_INPUT_LENGTH) {
       return degradedResult(
         original,
         'قەبارەی دەق لە سنووری ' + MAX_INPUT_LENGTH +
@@ -133,7 +142,7 @@ export class KurdishAcademicLanguageService {
       '',
       'دەق:',
       '<ACADEMIC_TEXT>',
-      original,
+      normalizedSource,
       '</ACADEMIC_TEXT>',
       '',
       'وەڵام تەنها JSON بێت:',
