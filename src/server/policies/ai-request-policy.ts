@@ -97,8 +97,8 @@ export function getAiRequestLimits(): { authenticated: number; guest: number; ma
   };
 
   return {
-    authenticated: positiveInteger(process.env['AI_DAILY_CREDITS_AUTH'], 180),
-    guest: positiveInteger(process.env['AI_DAILY_CREDITS_GUEST'], 24),
+    authenticated: Math.min(500, positiveInteger(process.env['AI_DAILY_CREDITS_AUTH'], 180)),
+    guest: Math.min(100, positiveInteger(process.env['AI_DAILY_CREDITS_GUEST'], 24)),
     // This setting is intentionally hard-capped; deployment configuration cannot remove the guard.
     maxOutputTokens: Math.min(16_384, positiveInteger(process.env['AI_MAX_OUTPUT_TOKENS'], 8192))
   };
@@ -143,9 +143,10 @@ export function validateAiRequestShape(path: string, body: unknown): string | nu
 
   const normalized = path.toLowerCase().split('?')[0] || '/';
   const isOcr = matchesPath(normalized, '/library/ocr');
-  const maxBytes = isOcr
+  const configuredBytes = isOcr
     ? Number(process.env['AI_MAX_OCR_REQUEST_BYTES']) || 10_000_000
     : Number(process.env['AI_MAX_REQUEST_BYTES']) || 1_500_000;
+  const maxBytes = Math.min(isOcr ? 20_000_000 : 2_000_000, configuredBytes);
 
   try {
     const serializedBytes = Buffer.byteLength(JSON.stringify(body), 'utf8');
