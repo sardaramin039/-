@@ -104,7 +104,9 @@ function notFound(provider: 'Crossref' | 'OpenLibrary' | 'NCBI PubMed' | 'Europe
 
 export async function resolveDoiWithCrossref(value: string): Promise<DoiProviderRecord> {
   const doi = normalizeDoi(value);
-  const url = 'https://api.crossref.org/works/' + encodeURIComponent(doi);
+  const mailto = String(process.env['CROSSREF_MAILTO'] || '').trim();
+  const url = 'https://api.crossref.org/works/doi/' + encodeURIComponent(doi) +
+    (mailto ? '?mailto=' + encodeURIComponent(mailto) : '');
   const data = await requestProviderJson<{
     message?: {
       DOI?: string;
@@ -121,7 +123,11 @@ export async function resolveDoiWithCrossref(value: string): Promise<DoiProvider
       page?: string;
       URL?: string;
     };
-  }>('Crossref', url, { timeoutMs: 5000, maxRetries: 1 });
+  }>('Crossref', url, {
+    timeoutMs: 5000,
+    maxRetries: 1,
+    headers: { 'User-Agent': 'Mam-Professor-Academic-Platform/1.0' }
+  });
 
   const record = data.message;
   if (!record) return notFound('Crossref', doi);
@@ -211,10 +217,16 @@ export async function lookupIsbnWithOpenLibrary(value: string): Promise<IsbnProv
 
 export async function lookupIssnWithCrossref(value: string): Promise<IssnProviderRecord> {
   const issn = normalizeIssn(value);
-  const url = 'https://api.crossref.org/journals/' + encodeURIComponent(issn);
+  const journalMailto = String(process.env['CROSSREF_MAILTO'] || '').trim();
+  const url = 'https://api.crossref.org/journals/' + encodeURIComponent(issn) +
+    (journalMailto ? '?mailto=' + encodeURIComponent(journalMailto) : '');
   const data = await requestProviderJson<{
     message?: { title?: string; publisher?: string; ISSN?: string[] };
-  }>('Crossref', url, { timeoutMs: 5000, maxRetries: 1 });
+  }>('Crossref', url, {
+    timeoutMs: 5000,
+    maxRetries: 1,
+    headers: { 'User-Agent': 'Mam-Professor-Academic-Platform/1.0' }
+  });
   const record = data.message;
   if (!record?.title?.trim()) return notFound('Crossref', issn);
   const returnedIssns = (record.ISSN || []).flatMap(item => {
