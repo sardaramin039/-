@@ -83,7 +83,8 @@ export function getAiRequestLimits(): { authenticated: number; guest: number; ma
   return {
     authenticated: positiveInteger(process.env['AI_DAILY_CREDITS_AUTH'], 180),
     guest: positiveInteger(process.env['AI_DAILY_CREDITS_GUEST'], 24),
-    maxOutputTokens: positiveInteger(process.env['AI_MAX_OUTPUT_TOKENS'], 8192)
+    // This setting is intentionally hard-capped; deployment configuration cannot remove the guard.
+    maxOutputTokens: Math.min(16_384, positiveInteger(process.env['AI_MAX_OUTPUT_TOKENS'], 8192))
   };
 }
 
@@ -92,19 +93,35 @@ export function validateAiRequestShape(path: string, body: unknown): string | nu
 
   const record = body as Record<string, unknown>;
   const { maxOutputTokens } = getAiRequestLimits();
-  const requestedTokens = record['maxOutputTokens'];
-  if (requestedTokens !== undefined) {
-    const parsed = Number(requestedTokens);
-    if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > maxOutputTokens) {
-      return `maxOutputTokens must be an integer between 1 and ${maxOutputTokens}.`;
+  const tokenFields = [
+    ['maxOutputTokens', 1],
+    ['thinkingBudgetTokens', 0]
+  ] as const;
+  const nestedConfigs = ['config', 'generationConfig'];
+  const tokenCandidates: Array<[string, unknown, number]> = [];
+
+  for (const [field, minimum] of tokenFields) {
+    if (record[field] !== undefined) tokenCandidates.push([field, record[field], minimum]);
+  }
+  for (const configName of nestedConfigs) {
+    const nested = record[configName];
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      const nestedRecord = nested as Record<string, unknown>;
+      for (const [field, minimum] of tokenFields) {
+        if (nestedRecord[field] !== undefined) tokenCandidates.push([`${configName}.${field}`, nestedRecord[field], minimum]);
+      }
+      const thinking = nestedRecord['thinkingConfig'];
+      if (thinking && typeof thinking === 'object' && !Array.isArray(thinking)) {
+        const budget = (thinking as Record<string, unknown>)['thinkingBudget'];
+        if (budget !== undefined) tokenCandidates.push([`${configName}.thinkingConfig.thinkingBudget`, budget, 0]);
+      }
     }
   }
 
-  const requestedThinking = record['thinkingBudgetTokens'];
-  if (requestedThinking !== undefined) {
-    const parsed = Number(requestedThinking);
-    if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > maxOutputTokens) {
-      return `thinkingBudgetTokens must be an integer between 0 and ${maxOutputTokens}.`;
+  for (const [field, value, minimum] of tokenCandidates) {
+    const parsed = Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maxOutputTokens) {
+      return `${field} must be an integer between ${minimum} and ${maxOutputTokens}.`;
     }
   }
 
