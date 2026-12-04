@@ -86,7 +86,7 @@ test('durable AI request quota uses Firestore transaction and fails closed in pr
   assert.match(source, /AI_QUOTA_PERSISTENCE_UNAVAILABLE/u);
   assert.match(source, /NODE_ENV/u);
   assert.match(source, /ip:\$\{/u);
-  assert.doesNotMatch(source, /req\.header\(['\"]x-mam-session/iu);
+  assert.doesNotMatch(source, /req\.header\(['"]x-mam-session/iu);
 });
 
 test('word quota is reserved before generation and uses atomic Firestore transactions', () => {
@@ -95,7 +95,7 @@ test('word quota is reserved before generation and uses atomic Firestore transac
   assert.match(source, /adminDb\.runTransaction/u);
   assert.match(source, /WORD_QUOTA_STORE_UNAVAILABLE/u);
   assert.match(source, /res\.once\('finish'/u);
-  assert.doesNotMatch(source, /req\.header\(['\"]x-mam-session/iu);
+  assert.doesNotMatch(source, /req\.header\(['"]x-mam-session/iu);
 });
 
 test('all Gemini generation engines enforce bounded output tokens and key retries', () => {
