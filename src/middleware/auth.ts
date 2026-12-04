@@ -60,6 +60,11 @@ export const optionalAuth = async (
   res: Response,
   next: NextFunction
 ): Promise<void> => {
+  if (req.user?.uid) {
+    next();
+    return;
+  }
+
   const authHeader = req.headers.authorization;
   if (!authHeader) {
     next();
