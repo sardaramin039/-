@@ -13,6 +13,8 @@ This phase introduces application-level controls for bursts, daily AI request vo
 | Normal generation action | 3 credits | Policy code |
 | High-cost research / multi-agent action | 5 credits | Policy code |
 | Other classified AI action | 1 credit | Policy code |
+| Large non-OCR AI payload | +1 credit per additional 50 KB after the first 50 KB | Policy code |
+| Large OCR payload | +5 credits per additional MB after the first MB | Policy code |
 | Burst limit for AI requests | 20 / minute / IP | Rate limiter code |
 | Authenticated burst limit | 30 / minute / UID | Rate limiter code |
 | Default daily authenticated word limit | 30,000 words | `DAILY_WORD_QUOTA_AUTH` |
@@ -22,10 +24,11 @@ This phase introduces application-level controls for bursts, daily AI request vo
 | Default output-token ceiling | 8,192 tokens | `AI_MAX_OUTPUT_TOKENS` |
 | Absolute configurable output-token ceiling | 16,384 tokens | Hard-coded safety ceiling |
 | Key attempts per provider call | 2 | `GEMINI_MAX_KEY_ATTEMPTS` (hard-capped at 3) |
+| Total provider calls in the wrapped Gemini client | 4 | `GEMINI_MAX_TOTAL_ATTEMPTS` (hard-capped at 6) |
 | Model fallback attempts | 2 | `GEMINI_MAX_MODEL_ATTEMPTS` (hard-capped at 3) |
 | Retries per key | 1 | `GEMINI_RETRY_ATTEMPTS_PER_KEY` (hard-capped at 2) |
 
-All daily windows reset at 00:00 UTC. The guest quota is keyed to the server-observed request IP; a caller-provided session header is not accepted as the quota identity. Deployments behind a reverse proxy must configure Express proxy trust correctly so `req.ip` is derived only from trusted proxy headers.
+All daily windows reset at 00:00 UTC. The guest quota is keyed to the server-observed request IP; a caller-provided session header is not accepted as the quota identity. Request credits also scale with serialized request size: normal AI payloads add one credit for every additional 50 KB beyond the first 50 KB, while OCR payloads add five credits for every additional MB beyond the first MB. Deployments behind a reverse proxy must configure Express proxy trust correctly so `req.ip` is derived only from trusted proxy headers.
 
 ## Enforcement
 
@@ -53,6 +56,7 @@ Set only where appropriate in the deployment secret/configuration store; never c
 AI_DAILY_CREDITS_AUTH=180
 AI_DAILY_CREDITS_GUEST=24
 AI_MAX_OUTPUT_TOKENS=8192
+GEMINI_MAX_TOTAL_ATTEMPTS=4
 AI_MAX_REQUEST_BYTES=1500000
 AI_MAX_OCR_REQUEST_BYTES=10000000
 DAILY_WORD_QUOTA_AUTH=30000
