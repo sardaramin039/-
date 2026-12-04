@@ -5,6 +5,7 @@ import {
   getAiRequestCredits,
   getAiRequestLimits,
   isAiPath,
+  requiresAuthenticatedAiAccess,
   validateAiRequestShape
 } from '../../src/server/policies/ai-request-policy';
 
@@ -17,7 +18,17 @@ test('AI route classifier covers writing, research, OCR and agent execution path
     '/multi_agent_pipeline',
     '/multi-agent/orchestrate',
     '/scholarly-evidence/grounded_generate',
-    '/library/ocr'
+    '/library/ocr',
+    '/ai-tools/execute',
+    '/multi-agent/orchestrate',
+    '/chatgpt-sources/discover-sources',
+    '/rag/extract-pdf',
+    '/generate_embedding',
+    '/ai_peer_review',
+    '/academic_consultation',
+    '/mind_map_generator',
+    '/plagiarism_check',
+    '/writing/grounded_generate'
   ];
   for (const path of aiPaths) assert.equal(isAiPath(path), true, path);
   assert.equal(isAiPath('/usage/quota'), false);
@@ -28,10 +39,46 @@ test('AI route cost tiers classify expensive, generation and utility calls', () 
   assert.equal(getAiRequestCredits('/deep_research_agent'), 5);
   assert.equal(getAiRequestCredits('/multi-agent/orchestrate'), 5);
   assert.equal(getAiRequestCredits('/gemini/write-subsection'), 3);
-  assert.equal(getAiRequestCredits('/library/ocr'), 3);
+  assert.equal(getAiRequestCredits('/library/ocr'), 5);
   assert.equal(getAiRequestCredits('/gemini/models'), 1);
   assert.equal(getAiRequestCredits('/deep_research_agent', { prompt: 'x'.repeat(100_000) }), 7);
-  assert.equal(getAiRequestCredits('/library/ocr', { image: 'x'.repeat(1_500_000) }), 8);
+  assert.equal(getAiRequestCredits('/library/ocr', { image: 'x'.repeat(1_500_000) }), 10);
+});
+
+test('high-cost AI routes require verified identity while bounded Gemini writing routes keep guest quota', () => {
+  const protectedPaths = [
+    '/ai-tools/execute',
+    '/multi-agent/orchestrate',
+    '/chatgpt-sources/discover-sources',
+    '/library/ocr',
+    '/rag/extract-pdf',
+    '/generate_embedding',
+    '/gemini/smart-generate',
+    '/gemini/audio-viva',
+    '/deep_research_agent',
+    '/multi_agent_pipeline',
+    '/writing/grounded_generate',
+    '/plagiarism_check'
+  ];
+  for (const path of protectedPaths) {
+    assert.equal(isAiPath(path), true, path);
+    assert.equal(requiresAuthenticatedAiAccess(path), true, path);
+  }
+
+  const guestPaths = [
+    '/gemini/blueprint',
+    '/gemini/write-subsection',
+    '/gemini/stream-subsection',
+    '/gemini/verify-draft',
+    '/gemini/conclusion'
+  ];
+  for (const path of guestPaths) {
+    assert.equal(isAiPath(path), true, path);
+    assert.equal(requiresAuthenticatedAiAccess(path), false, path);
+  }
+
+  // Statistical calculations are deterministic and do not call a model/provider.
+  assert.equal(isAiPath('/research-methods-lab/run'), false);
 });
 
 test('AI output-token policy has a hard ceiling and validates top-level and nested configs', () => {
