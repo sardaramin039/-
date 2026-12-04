@@ -126,7 +126,7 @@ export function normalizePmcid(value: string): string {
       ['pmc.ncbi.nlm.nih.gov', 'www.ncbi.nlm.nih.gov'],
       'PMCID'
     );
-    const match = path.match(/(?:articles\/)?(PMC\d{1,10})$/iu);
+    const match = path.match(/(?:pmc\/)?(?:articles\/)?(PMC\d{1,10})$/iu);
     candidate = match?.[1] || '';
   } else {
     candidate = candidate.replace(/^PMCID\s*:\s*/iu, '');
