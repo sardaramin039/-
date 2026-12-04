@@ -8,6 +8,8 @@ import { createPlagiarismRouter } from './routes/plagiarism.routes';
 import { createAcademicSearchIntegrationsRouter } from './routes/academic-search-integrations.routes';
 import { createDefenseRehearsalRouter } from './routes/defense-rehearsal.routes';
 import { createEvidenceIntelligenceRouter } from './routes/evidence-intelligence.routes';
+import { createCodebasePdfRouter } from './routes/codebase-pdf.routes';
+import { requireCodebaseExportAccess } from './middleware/codebase-export-auth.middleware';
 import { academicRouter as modularAcademicRouter } from '../routes/academic.router';
 import { geminiApiKeyCheckMiddleware, promptSanitizerMiddleware } from './middleware/security.middleware';
 import { authenticatedRateLimiterMiddleware } from './middleware/rate-limiter.middleware';
@@ -57,6 +59,8 @@ app.use('/api', optionalAuth);
 app.use('/api/usage', createUsageQuotaRouter());
 app.use('/api/workspace', requireAuth, createResearchProjectStateRouter(getGeminiClient));
 app.use('/api/defense-rehearsal', requireAuth, createDefenseRehearsalRouter());
+app.use(['/api/codebase-pdf', '/api/codebase-word'], requireAuth, requireCodebaseExportAccess);
+app.use('/api', createCodebasePdfRouter());
 app.use('/api/scholarly', modularAcademicRouter);
 app.use(
   '/api/scholarly-evidence',

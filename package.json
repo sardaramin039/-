@@ -7,8 +7,8 @@
   "scripts": {
     "ng": "node ./node_modules/@angular/cli/bin/ng.js",
     "predev": "echo '[PreDev] ready'",
-    "dev": "node server.js",
-    "start": "node server.js",
+    "dev": "node scripts/start-development.mjs",
+    "start": "node scripts/start-production.mjs",
     "build": "node --max-old-space-size=1280 ./node_modules/@angular/cli/bin/ng.js build --configuration production",
     "build:dist": "node scripts/build-deployment.mjs",
     "build:ng": "node --max-old-space-size=1280 ./node_modules/@angular/cli/bin/ng.js build --optimization=false --source-map=false",

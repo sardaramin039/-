@@ -34,7 +34,11 @@
             "assets": [
               {
                 "glob": "**/*",
-                "input": "public"
+                "input": "public",
+                "ignore": [
+                  "mam-professor-codebase.pdf",
+                  "mam-professor-codebase.doc"
+                ]
               }
             ],
             "styles": [
@@ -96,6 +100,11 @@
                   "inlineCritical": false
                 },
                 "fonts": false
+              },
+              "server": "src/main.server.ts",
+              "outputMode": "server",
+              "ssr": {
+                "entry": "src/server.ts"
               }
             },
             "development": {

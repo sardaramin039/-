@@ -47,3 +47,6 @@ doctor.js
 *.txt
 public/local-keys.js
 GOLDEN_BACKUP_APP/
+
+# Generated source-code exports are private and must never enter static assets.
+private_exports/
