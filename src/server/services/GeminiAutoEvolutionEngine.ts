@@ -1,4 +1,10 @@
 import { GoogleGenAI, Schema, Type } from '@google/genai';
+import { getAiRequestLimits } from '../policies/ai-request-policy';
+
+function boundedAttemptCount(raw: string | undefined, fallback = 2): number {
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? Math.min(3, value) : fallback;
+}
 
 export { Type };
 export type { Schema };
@@ -155,24 +161,32 @@ export class GeminiAutoEvolutionEngine {
     const selectedModel = options.model || (options.taskType === 'fast_formatting' ? flash : pro);
 
     let lastError: unknown;
-    const maxAttempts = Math.max(3, this.apiKeys.length * 2);
+    const maxAttempts = Math.max(1, Math.min(this.apiKeys.length, boundedAttemptCount(process.env['GEMINI_MAX_KEY_ATTEMPTS'])));
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         const ai = this.getActiveClient();
 
         // ئامادەکردنی کۆنفیگی پێشکەوتووی جیمینی
+        const tokenLimit = getAiRequestLimits().maxOutputTokens;
+        const requestedTokens = Number(options.maxOutputTokens);
+        const maxOutputTokens = Number.isSafeInteger(requestedTokens) && requestedTokens > 0
+          ? Math.min(requestedTokens, tokenLimit)
+          : tokenLimit;
+        const requestedThinkingBudget = Number(options.thinkingBudgetTokens ?? 8192);
+        const thinkingBudget = Number.isSafeInteger(requestedThinkingBudget)
+          ? Math.max(0, Math.min(requestedThinkingBudget, Math.max(0, maxOutputTokens - 1024)))
+          : Math.max(0, Math.min(8192, maxOutputTokens - 1024));
+
         const config: EvolutionGenerationConfig = {
           systemInstruction: options.systemInstruction,
           temperature: options.temperature ?? 0.35,
-          maxOutputTokens: options.maxOutputTokens
+          maxOutputTokens
         };
 
-        // ا. چالاککردنی قووڵبیرکردنەوە (Thinking Mode) بۆ کارە ئەکادیمییە قورسەکان
-        if (options.enableThinking !== false && options.taskType === 'deep_academic_reasoning') {
-          config.thinkingConfig = {
-            thinkingBudget: options.thinkingBudgetTokens ?? 8192
-          };
+        // Thinking is bounded by the same server-side output cap.
+        if (options.enableThinking !== false && options.taskType === 'deep_academic_reasoning' && thinkingBudget > 0) {
+          config.thinkingConfig = { thinkingBudget };
         }
 
         // ب. چالاککردنی JSON Schema ئەگەر داواکرابێت (بێ تێکگیران لەگەڵ Search Grounding)
@@ -208,15 +222,26 @@ export class GeminiAutoEvolutionEngine {
         return response.text as unknown as T;
       } catch (error: any) {
         lastError = error;
-        console.warn(`هەوڵی ژمارە ${attempt} تووشی کێشە بوو (${error?.message || error}). گۆڕینی کلیل و هەوڵدانەوە...`);
+        const message = String(error?.message || error).toLowerCase();
+        const status = Number(error?.status ?? error?.statusCode ?? error?.code);
+        console.warn(`Gemini generation attempt ${attempt} failed; applying bounded retry policy.`);
 
-        // ئەگەر مۆدێلەکە پاڵپشتیی thinkingConfigـی نەکرد، بیکوژێنەرەوە و دووبارە هەوڵ بدەرەوە
-        if (error?.message?.includes('thinking')) {
+        if (message.includes('thinking')) {
           options.enableThinking = false;
         }
 
-        this.rotateApiKey();
-        await new Promise((res) => setTimeout(res, 1500 * attempt));
+        const retryable =
+          [401, 403, 429, 500, 503].includes(status) ||
+          /quota|resource_exhausted|api key not valid|invalid api key|permission_denied|temporarily unavailable|deadline exceeded|timed out|socket hang up|network error/.test(message);
+
+        if (!retryable && !message.includes('thinking')) {
+          throw error;
+        }
+
+        if (attempt < maxAttempts) {
+          this.rotateApiKey();
+          await new Promise((resolve) => setTimeout(resolve, Math.min(1500, 500 * attempt)));
+        }
       }
     }
 
