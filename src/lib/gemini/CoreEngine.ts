@@ -449,10 +449,11 @@ export class GeminiCoreEngine {
           safetySettings: SCHOLARLY_SAFETY_SETTINGS
         };
         if (useThinking) {
-          config.thinkingConfig = {
-            includeThoughts: true,
-            thinkingBudget: Math.min(Number(req.thinkingBudget ?? 8192), Math.max(0, maxOutputTokens - 1024))
-          };
+          const requestedThinkingBudget = Number(req.thinkingBudget ?? 8192);
+          const thinkingBudget = Number.isSafeInteger(requestedThinkingBudget)
+            ? Math.max(0, Math.min(requestedThinkingBudget, Math.max(0, maxOutputTokens - 1024)))
+            : Math.max(0, Math.min(8192, maxOutputTokens - 1024));
+          config.thinkingConfig = { includeThoughts: true, thinkingBudget };
         }
 
         if (req.cachedContentName) {
