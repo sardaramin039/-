@@ -73,6 +73,10 @@ app.get('/api/health', (_req, res) => {
   res.status(200).json({ status: 'healthy', runtime: 'production-ssr' });
 });
 
+app.all('/api/local-storage/*', (_req, res) => {
+  res.status(410).json({ success: false, code: 'LOCAL_STORAGE_ENDPOINT_REMOVED' });
+});
+
 // WebSocket upgrade handler for Live API (handled before Angular SSR catch-all)
 app.use('/api', (req, res, next) => {
   if ((req.path === '/live' || req.path === '/gemini-live') && req.headers.upgrade?.toLowerCase() === 'websocket') {
