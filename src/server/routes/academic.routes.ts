@@ -184,7 +184,14 @@ export function createAcademicRouter(getGeminiClient: () => GoogleGenAI): Router
         author: source.authors.join(', '),
         year: source.publicationYear || undefined,
         doi: source.doi || undefined,
-        isbn: source.isbn || undefined
+        crossrefId: source.crossrefId || undefined,
+        isbn: source.isbn || undefined,
+        issn: source.issn || undefined,
+        pmid: source.pmid || undefined,
+        pmcid: source.pmcid || undefined,
+        openAlexId: source.openAlexId || undefined,
+        journal: source.journal || undefined,
+        publisher: source.publisher || undefined
       }));
       const verification = await sourceVerificationService.verifySources(
         verificationInput,

@@ -12,8 +12,13 @@ const indexSchema = z.object({
   year: z.coerce.number().int().min(1000).max(2100).optional(),
   documentId: z.string().trim().max(200).optional(),
   doi: z.string().trim().max(500).optional(),
+  crossrefId: z.string().trim().max(500).optional(),
   isbn: z.string().trim().max(50).optional(),
   issn: z.string().trim().max(20).optional(),
+  pmid: z.string().trim().max(40).optional(),
+  pmcid: z.string().trim().max(40).optional(),
+  openAlexId: z.string().trim().max(200).optional(),
+  journal: z.string().trim().max(500).optional(),
   publisher: z.string().trim().max(500).optional(),
   pages: z.array(z.object({
     pageNumber: z.coerce.number().int().min(1).max(100_000),
@@ -128,14 +133,22 @@ export function createRagRouter(_getGeminiClient: () => GoogleGenAI): Router {
         return;
       }
 
-      const { title, content, author, year, documentId, pages, doi, isbn, issn, publisher } = parsed.data;
+      const {
+        title, content, author, year, documentId, pages, doi, crossrefId,
+        isbn, issn, pmid, pmcid, openAlexId, journal, publisher
+      } = parsed.data;
       const verification = await sourceVerificationService.verifySources([{
         title: title.trim(),
         author: author?.trim(),
         year,
         doi,
+        crossrefId,
         isbn,
         issn,
+        pmid,
+        pmcid,
+        openAlexId,
+        journal,
         publisher: publisher?.trim()
       }], _getGeminiClient);
       const parsedYear = year;

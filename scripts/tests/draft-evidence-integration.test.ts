@@ -45,10 +45,42 @@ function installEvidenceNetworkMock(fullText: string): () => void {
         headers: { 'content-type': 'application/json' }
       });
     }
+    if (url.startsWith('https://api.openalex.org/works/W123456789')) {
+      return new Response(JSON.stringify({
+        id: openAlexWork.id,
+        doi: openAlexWork.doi,
+        title: openAlexWork.title,
+        publication_year: openAlexWork.publication_year,
+        authorships: openAlexWork.authorships,
+        primary_location: { source: { display_name: 'Journal of Evidence-Based Learning' } },
+        ids: openAlexWork.ids
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (url.includes('esummary.fcgi')) {
+      return new Response(JSON.stringify({
+        result: {
+          '123456': {
+            uid: '123456',
+            title: openAlexWork.title,
+            pubdate: '2021 Feb',
+            authors: [{ name: 'Jane Researcher' }],
+            fulljournalname: 'Journal of Evidence-Based Learning'
+          }
+        }
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     if (url.startsWith('https://www.ebi.ac.uk/')) {
       if (url.includes('/search?')) {
         return new Response(JSON.stringify({
-          resultList: { result: [{ pmcid: 'PMC123456', isOpenAccess: 'Y' }] }
+          resultList: { result: [{
+            pmcid: 'PMC123456',
+            pmid: '123456',
+            title: openAlexWork.title,
+            authorString: 'Jane Researcher',
+            pubYear: '2021',
+            journalInfo: { journal: { title: 'Journal of Evidence-Based Learning' } },
+            isOpenAccess: 'Y'
+          }] }
         }), { status: 200, headers: { 'content-type': 'application/json' } });
       }
       if (url.includes('/PMC123456/fullTextXML')) {

@@ -13,7 +13,16 @@ import {
   fetchLibraryOfCongress,
   fetchOAIPMH
 } from '../../helpers/academic-integrations';
-import { resolveDoi, lookupIsbn, lookupIssn } from '../../helpers/extended-academic-tools';
+import {
+  resolveDoi,
+  lookupIsbn,
+  lookupIssn,
+  lookupPmid,
+  lookupPmcid,
+  lookupOpenAlexId,
+  AcademicProviderError,
+  AcademicIdentifierValidationError
+} from '../../helpers/extended-academic-tools';
 import { robustParseJson } from '../utils/json-repair';
 import { academicSearchService } from '../../services/academic-search.service';
 
@@ -43,6 +52,60 @@ const issnSchema = z.object({
   issn: z.string().trim().min(8).max(32)
 }).strict();
 
+const pmidSchema = z.object({
+  pmid: z.string().trim().min(1).max(40)
+}).strict();
+
+const pmcidSchema = z.object({
+  pmcid: z.string().trim().min(3).max(40)
+}).strict();
+
+const openAlexSchema = z.object({
+  id: z.string().trim().min(2).max(256)
+}).strict();
+
+function providerErrorStatus(error: AcademicProviderError): number {
+  switch (error.code) {
+    case 'NOT_FOUND': return 404;
+    case 'INVALID_IDENTIFIER':
+    case 'INVALID_REQUEST': return 400;
+    case 'RATE_LIMITED':
+    case 'TIMEOUT':
+    case 'NETWORK_ERROR': return 503;
+    case 'ACCESS_DENIED':
+    case 'UPSTREAM_ERROR':
+    case 'HTTP_ERROR':
+    case 'INVALID_RESPONSE':
+    case 'RESPONSE_TOO_LARGE': return 502;
+    default: return 502;
+  }
+}
+
+function sendIdentifierError(res: Response, error: unknown, label: string): void {
+  if (error instanceof AcademicIdentifierValidationError) {
+    res.status(400).json({
+      success: false,
+      code: error.code,
+      identifierKind: error.identifierKind,
+      error: error.message
+    });
+    return;
+  }
+  if (error instanceof AcademicProviderError) {
+    res.status(providerErrorStatus(error)).json({
+      success: false,
+      code: error.code,
+      provider: error.provider,
+      attempts: error.attempts,
+      retryable: error.retryable,
+      error: error.message
+    });
+    return;
+  }
+  console.error(label, error);
+  res.status(500).json({ success: false, error: 'کێشەیەکی نەزانراو لە پشکنینی ناسێنەری سەرچاوە ڕوویدا.' });
+}
+
 const suggestSchema = z.object({
   topic: z.string().trim().min(2).max(500),
   discipline: z.string().trim().max(200).optional()
@@ -63,7 +126,18 @@ export function createAcademicSearchIntegrationsRouter(
   getGeminiClient: () => GoogleGenAI
 ): Router {
   const router = Router();
-  router.use(['/semantic_database_search', '/multi_academic_search', '/doi_resolver', '/isbn_lookup', '/issn_lookup', '/suggest_sources', '/quick_suggest_sources'], requireAuth);
+  router.use([
+    '/semantic_database_search',
+    '/multi_academic_search',
+    '/doi_resolver',
+    '/isbn_lookup',
+    '/issn_lookup',
+    '/pmid_lookup',
+    '/pmcid_lookup',
+    '/openalex_lookup',
+    '/suggest_sources',
+    '/quick_suggest_sources'
+  ], requireAuth);
 
   router.post('/semantic_database_search', async (req: Request, res: Response) => {
     const parsed = semanticSearchSchema.safeParse(req.body ?? {});
@@ -251,8 +325,7 @@ ${JSON.stringify(s2Results)}
       }
       res.json(result);
     } catch (error) {
-      console.error('DOI resolver error:', error);
-      res.status(500).json({ error: 'کێشەیەک لە پشکنینی DOI ڕوویدا.' });
+      sendIdentifierError(res, error, 'DOI resolver error:');
     }
   });
 
@@ -274,8 +347,7 @@ ${JSON.stringify(s2Results)}
       }
       res.json(result);
     } catch (error) {
-      console.error('ISBN lookup error:', error);
-      res.status(500).json({ error: 'کێشەیەک لە پشکنینی ISBN ڕوویدا.' });
+      sendIdentifierError(res, error, 'ISBN lookup error:');
     }
   });
 
@@ -297,8 +369,47 @@ ${JSON.stringify(s2Results)}
       }
       res.json(result);
     } catch (error) {
-      console.error('ISSN lookup error:', error);
-      res.status(500).json({ error: 'کێشەیەک لە پشکنینی ISSN ڕوویدا.' });
+      sendIdentifierError(res, error, 'ISSN lookup error:');
+    }
+  });
+
+
+  router.post('/pmid_lookup', async (req: Request, res: Response) => {
+    const parsed = pmidSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: 'داتای PMID نادروستە.', issues: parsed.error.issues });
+      return;
+    }
+    try {
+      res.json(await lookupPmid(parsed.data.pmid));
+    } catch (error) {
+      sendIdentifierError(res, error, 'PMID lookup error:');
+    }
+  });
+
+  router.post('/pmcid_lookup', async (req: Request, res: Response) => {
+    const parsed = pmcidSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: 'داتای PMCID نادروستە.', issues: parsed.error.issues });
+      return;
+    }
+    try {
+      res.json(await lookupPmcid(parsed.data.pmcid));
+    } catch (error) {
+      sendIdentifierError(res, error, 'PMCID lookup error:');
+    }
+  });
+
+  router.post('/openalex_lookup', async (req: Request, res: Response) => {
+    const parsed = openAlexSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: 'داتای OpenAlex ID نادروستە.', issues: parsed.error.issues });
+      return;
+    }
+    try {
+      res.json(await lookupOpenAlexId(parsed.data.id));
+    } catch (error) {
+      sendIdentifierError(res, error, 'OpenAlex lookup error:');
     }
   });
 
