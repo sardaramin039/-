@@ -31,7 +31,7 @@ test('AI route cost tiers classify expensive, generation and utility calls', () 
   assert.equal(getAiRequestCredits('/library/ocr'), 3);
   assert.equal(getAiRequestCredits('/gemini/models'), 1);
   assert.equal(getAiRequestCredits('/deep_research_agent', { prompt: 'x'.repeat(100_000) }), 7);
-  assert.equal(getAiRequestCredits('/library/ocr', { image: 'x'.repeat(2_000_000) }), 8);
+  assert.equal(getAiRequestCredits('/library/ocr', { image: 'x'.repeat(1_500_000) }), 8);
 });
 
 test('AI output-token policy has a hard ceiling and validates top-level and nested configs', () => {
@@ -115,6 +115,14 @@ test('all Gemini generation engines enforce bounded output tokens and key retrie
   }
   assert.match(coreEngine, /boundedGeminiAttempts/u);
   assert.match(evolutionEngine, /boundedAttemptCount/u);
+});
+
+test('AI quota can be inspected without consuming credits', () => {
+  const service = read('src/server/services/ai-request-quota.service.ts');
+  const router = read('src/server/services/usage-quota.service.ts');
+  assert.match(service, /async getSnapshot\(/u);
+  assert.match(router, /router\.get\('\/ai-quota'/u);
+  assert.match(router, /aiRequestQuotaService\.getSnapshot\(req\)/u);
 });
 
 test('no request path may silently charge guest usage to a caller-provided session identifier', () => {
