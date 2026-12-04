@@ -59,7 +59,8 @@ app.use('/api', optionalAuth);
 app.use('/api/usage', createUsageQuotaRouter());
 app.use('/api/workspace', requireAuth, createResearchProjectStateRouter(getGeminiClient));
 app.use('/api/defense-rehearsal', requireAuth, createDefenseRehearsalRouter());
-app.use('/api', requireAuth, requireCodebaseExportAccess, createCodebasePdfRouter());
+app.use(['/api/codebase-pdf', '/api/codebase-word'], requireAuth, requireCodebaseExportAccess);
+app.use('/api', createCodebasePdfRouter());
 app.use('/api/scholarly', modularAcademicRouter);
 app.use(
   '/api/scholarly-evidence',
