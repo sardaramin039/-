@@ -1,12 +1,8 @@
 import { GoogleGenAI, Schema, HarmCategory, HarmBlockThreshold } from "@google/genai";
 import { diagnoseGeminiStreamError } from "./core-engine-errors";
 import { apiConfigService, parseKeyPool } from "../../server/services/api-config.service";
-import { getAiRequestLimits } from "../../server/policies/ai-request-policy";
+import { boundedAiAttempts, getAiRequestLimits } from "../../server/policies/ai-request-policy";
 
-function boundedGeminiAttempts(raw: string | undefined, fallback = 2): number {
-  const value = Number(raw);
-  return Number.isSafeInteger(value) && value > 0 ? Math.min(3, value) : fallback;
-}
 
 export interface GroundedWebSource {
   title: string;
@@ -270,7 +266,7 @@ export class GeminiCoreEngine {
   public async generateFull<T = string>(req: GenerationRequestConfig): Promise<FullGenerationResult<T>> {
     const { pro, flash } = await this.getOptimalModels();
     const targetModel = req.model || (req.mode === "fast_critic" ? flash : pro);
-    const maxRetries = Math.max(1, Math.min(this.apiKeys.length, boundedGeminiAttempts(process.env['GEMINI_MAX_KEY_ATTEMPTS'])));
+    const maxRetries = Math.max(1, Math.min(this.apiKeys.length, boundedAiAttempts(process.env['GEMINI_MAX_KEY_ATTEMPTS'])));
 
     let useThinking = req.mode === "deep_thinking" || req.mode === "search_grounded" || req.mode === "code_execution";
     let usePenalties = true;
@@ -429,7 +425,7 @@ export class GeminiCoreEngine {
   ): Promise<string> {
     const { pro, flash } = await this.getOptimalModels();
     const targetModel = req.mode === "fast_critic" ? flash : pro;
-    const maxRetries = Math.max(1, Math.min(this.apiKeys.length, boundedGeminiAttempts(process.env['GEMINI_MAX_KEY_ATTEMPTS'])));
+    const maxRetries = Math.max(1, Math.min(this.apiKeys.length, boundedAiAttempts(process.env['GEMINI_MAX_KEY_ATTEMPTS'])));
     let useThinking = true;
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
