@@ -48,7 +48,12 @@ test('AI quota inventory covers all expensive generation, OCR, agent and researc
     '/analyze_literature_gap',
     '/harvard_academic_review',
     '/plagiarism_check',
-    '/writing/grounded_generate'
+    '/writing/grounded_generate',
+    '/citation_format',
+    '/fact_check',
+    '/kurdish_language_refine',
+    '/export_report',
+    '/external-integrations/test-provider'
   ];
 
   for (const path of protectedPaths) {
