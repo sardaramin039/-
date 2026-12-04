@@ -109,6 +109,9 @@ export function getGeminiClient(): GoogleGenAI {
 
         for (const currentTargetModel of modelSequence) {
           let currentParams = { ...typedParams, model: currentTargetModel };
+          if (!currentParams['config'] || typeof currentParams['config'] !== 'object') {
+            currentParams = { ...currentParams, config: {} };
+          }
           if (currentParams['config'] && typeof currentParams['config'] === 'object') {
             const cleanedConfig = { ...(currentParams['config'] as Record<string, unknown>) };
             const tokenLimit = getAiRequestLimits().maxOutputTokens;
