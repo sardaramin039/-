@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { existsSync, statSync, createReadStream } from 'node:fs';
 import { join } from 'node:path';
-import { exec } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 export function createCodebasePdfRouter(): Router {
   const router = Router();
@@ -14,7 +14,7 @@ export function createCodebasePdfRouter(): Router {
   // Trigger regeneration of the codebase PDF with latest files
   router.post('/codebase-pdf/regenerate', async (req, res) => {
     try {
-      await execAsync(`python3 ${scriptPath}`);
+      await execFileAsync('python3', [scriptPath], { cwd: process.cwd(), timeout: 30_000 });
       const stats = existsSync(pdfPath) ? statSync(pdfPath) : null;
       res.json({
         success: true,
