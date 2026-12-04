@@ -21,6 +21,7 @@ interface MemoryBucket {
 }
 
 const MAX_MEMORY_SUBJECTS = 10_000;
+const FIRESTORE_TIMEOUT_MS = 1_500;
 
 function getUtcWindow(now = new Date()): { dateUtc: string; resetAt: string } {
   return {
@@ -39,8 +40,23 @@ function subjectFor(req: Request): { key: string; scope: 'user' | 'ip' } {
   return { key: `ip:${(req.ip || 'unknown').slice(0, 128)}`, scope: 'ip' };
 }
 
-function documentId(subject: string): string {
-  return createHash('sha256').update(subject).digest('hex');
+function documentId(subject: string, dateUtc: string): string {
+  const digest = createHash('sha256').update(subject).digest('hex').slice(0, 32);
+  return `${dateUtc}_${digest}`;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('firestore-timeout')), ms);
+    promise.then(
+      value => { clearTimeout(timer); resolve(value); },
+      error => { clearTimeout(timer); reject(error); }
+    );
+  });
+}
+
+function expiryDate(resetAt: string): Date {
+  return new Date(Date.parse(resetAt) + 30 * 24 * 60 * 60 * 1000);
 }
 
 class AiRequestQuotaService {
@@ -96,7 +112,7 @@ class AiRequestQuotaService {
     let usedCredits = 0;
     let persistence: 'firestore' | 'memory' = 'memory';
     if (useFirestore) {
-      const snapshot = await adminDb.collection('ai_request_quotas').doc(documentId(key)).get();
+      const snapshot = await withTimeout(adminDb.collection('ai_request_quotas').doc(documentId(key, dateUtc)).get(), FIRESTORE_TIMEOUT_MS);
       const data = snapshot.exists ? snapshot.data() : undefined;
       const storedDate = typeof data?.['dateUtc'] === 'string' ? data['dateUtc'] : '';
       const rawUsed = storedDate === dateUtc ? Number(data?.['usedCredits']) || 0 : 0;
@@ -130,9 +146,9 @@ class AiRequestQuotaService {
       return this.consumeMemory(key, scope, dateUtc, resetAt, credits, limit);
     }
 
-    const ref = adminDb.collection('ai_request_quotas').doc(documentId(key));
+    const ref = adminDb.collection('ai_request_quotas').doc(documentId(key, dateUtc));
     try {
-      return await adminDb.runTransaction(async transaction => {
+      return await withTimeout(adminDb.runTransaction(async transaction => {
         const snapshot = await transaction.get(ref);
         const data = snapshot.exists ? snapshot.data() : undefined;
         const storedDate = typeof data?.['dateUtc'] === 'string' ? data['dateUtc'] : '';
@@ -147,7 +163,8 @@ class AiRequestQuotaService {
             dateUtc,
             usedCredits: nextUsed,
             limitCredits: limit,
-            updatedAt: new Date().toISOString()
+            updatedAt: new Date().toISOString(),
+            expireAt: expiryDate(resetAt)
           }, { merge: true });
         }
 
@@ -155,7 +172,7 @@ class AiRequestQuotaService {
           allowed, scope, usedCredits: nextUsed, limitCredits: limit,
           remainingCredits: Math.max(0, limit - nextUsed), resetAt, persistence: 'firestore' as const
         };
-      });
+      }), FIRESTORE_TIMEOUT_MS);
     } catch (error) {
       if (!production && process.env['AI_QUOTA_PERSISTENCE'] !== 'firestore') {
         return this.consumeMemory(key, scope, dateUtc, resetAt, credits, limit);
