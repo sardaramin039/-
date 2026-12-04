@@ -34,7 +34,11 @@
             "assets": [
               {
                 "glob": "**/*",
-                "input": "public"
+                "input": "public",
+                "ignore": [
+                  "mam-professor-codebase.pdf",
+                  "mam-professor-codebase.doc"
+                ]
               }
             ],
             "styles": [
@@ -71,12 +75,7 @@
               "node:tls",
               "node:child_process",
               "node:os"
-            ],
-            "server": "src/main.server.ts",
-            "outputMode": "server",
-            "ssr": {
-              "entry": "src/server.ts"
-            }
+            ]
           },
           "configurations": {
             "production": {
@@ -101,6 +100,11 @@
                   "inlineCritical": false
                 },
                 "fonts": false
+              },
+              "server": "src/main.server.ts",
+              "outputMode": "server",
+              "ssr": {
+                "entry": "src/server.ts"
               }
             },
             "development": {
