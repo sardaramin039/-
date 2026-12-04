@@ -67,11 +67,27 @@ export function isAiPath(path: string): boolean {
   return AI_PATH_PREFIXES.some(prefix => matchesPath(normalized, prefix));
 }
 
-export function getAiRequestCredits(path: string): number {
+export function getAiRequestCredits(path: string, body?: unknown): number {
   const normalized = path.toLowerCase().split('?')[0] || '/';
-  if (HIGH_COST_PATHS.some(prefix => matchesPath(normalized, prefix))) return 5;
-  if (STANDARD_GENERATION_PATHS.some(prefix => matchesPath(normalized, prefix))) return 3;
-  return 1;
+  const baseCredits = HIGH_COST_PATHS.some(prefix => matchesPath(normalized, prefix))
+    ? 5
+    : STANDARD_GENERATION_PATHS.some(prefix => matchesPath(normalized, prefix))
+      ? 3
+      : 1;
+
+  if (body === undefined) return baseCredits;
+  let requestBytes = 0;
+  try {
+    requestBytes = Buffer.byteLength(JSON.stringify(body) ?? '', 'utf8');
+  } catch {
+    return baseCredits;
+  }
+
+  // Large text contexts cost more even when the route itself is not a premium workflow.
+  const sizeCredits = matchesPath(normalized, '/library/ocr')
+    ? Math.max(0, Math.ceil(requestBytes / 1_000_000) - 1) * 5
+    : Math.max(0, Math.ceil(requestBytes / 50_000) - 1);
+  return baseCredits + sizeCredits;
 }
 
 export function getAiRequestLimits(): { authenticated: number; guest: number; maxOutputTokens: number } {
