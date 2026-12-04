@@ -188,14 +188,20 @@ test('Crossref DOI adapter verifies the returned DOI and prefers publication yea
 test('Open Library ISBN and Crossref ISSN adapters return records only for the exact requested identifiers', async () => {
   installFetch(async (input) => {
     const url = String(input);
-    if (url.includes('openlibrary.org/api/books')) {
+    if (url.includes('openlibrary.org/search.json')) {
+      assert.match(url, /isbn%3A0306406152/u);
       return jsonResponse({
-        'ISBN:0306406152': {
+        docs: [{
+          key: '/books/OL123M',
           title: 'A Book of Research',
-          authors: [{ name: 'Ada Lovelace' }],
-          publishers: [{ name: 'Example Press' }],
-          publish_date: '2020'
-        }
+          isbn: ['0306406152', '9780306406157'],
+          author_name: ['Ada Lovelace'],
+          publisher: ['Example Press'],
+          publish_date: ['2020'],
+          first_publish_year: 2020,
+          number_of_pages_median: 240,
+          cover_i: 12345
+        }]
       });
     }
     if (url.includes('api.crossref.org/journals/0378-5955')) {
