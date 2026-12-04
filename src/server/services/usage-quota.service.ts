@@ -156,7 +156,8 @@ class UsageQuotaService {
         if (allowed) {
           transaction.set(ref, {
             scope, dateUtc, dailyLimitWords: limit, usedWords: nextUsed,
-            updatedAt: new Date().toISOString()
+            updatedAt: new Date().toISOString(),
+            expireAt: new Date(Date.parse(resetAt) + 30 * 24 * 60 * 60 * 1000)
           }, { merge: true });
         }
         return { allowed, usedWords: nextUsed };
@@ -206,7 +207,8 @@ class UsageQuotaService {
           dateUtc: reservation.dateUtc,
           dailyLimitWords: reservation.limit,
           usedWords: nextUsed,
-          updatedAt: new Date().toISOString()
+          updatedAt: new Date().toISOString(),
+          expireAt: new Date(Date.parse(reservation.resetAt) + 30 * 24 * 60 * 60 * 1000)
         }, { merge: true });
       }), FIRESTORE_TIMEOUT_MS);
       return;
