@@ -132,7 +132,8 @@ app.use('/api/gemini/write-subsection', usageQuotaWriteMiddleware, geminiApiKeyC
 app.use('/api/gemini/stream-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
 app.use('/api/gemini/verify-draft', geminiApiKeyCheckMiddleware);
 app.use('/api/gemini', createGeminiEvolutionRouter());
-app.use('/api', requireAuth, requireCodebaseExportAccess, createCodebasePdfRouter());
+app.use(['/api/codebase-pdf', '/api/codebase-word'], requireAuth, requireCodebaseExportAccess);
+app.use('/api', createCodebasePdfRouter());
 
 // Protected State & Workspace Persistence Endpoints (Strict Authentication Guard)
 app.use('/api/workspace', requireAuth, createResearchProjectStateRouter(getGeminiClient));
