@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { adminDb } from '../../lib/firebase-admin';
 import type { AuthRequest } from '../../middleware/auth';
-import { getAiRequestCredits, getAiRequestLimits, isAiPath, validateAiRequestShape } from '../policies/ai-request-policy';
+import { getAiRequestCredits, getAiRequestLimits, isAiPath, requiresAuthenticatedAiAccess, validateAiRequestShape } from '../policies/ai-request-policy';
 
 interface AiQuotaDecision {
   allowed: boolean;
@@ -191,6 +191,16 @@ export async function aiRequestQuotaMiddleware(
 ): Promise<void> {
   if (req.method !== 'POST' || !isAiPath(req.path)) {
     next();
+    return;
+  }
+
+  const uid = (req as AuthRequest).user?.uid;
+  if (requiresAuthenticatedAiAccess(req.path) && !uid) {
+    res.status(401).json({
+      success: false,
+      code: 'AI_AUTHENTICATION_REQUIRED',
+      error: 'ئەم ڕێڕەوەی AI پێویستی بە چوونەژوورەوە و ناسنامەی پشتڕاستکراو هەیە.'
+    });
     return;
   }
 
