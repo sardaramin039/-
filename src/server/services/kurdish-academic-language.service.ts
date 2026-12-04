@@ -123,7 +123,7 @@ export class KurdishAcademicLanguageService {
     const original = typeof text === 'string' ? text : '';
     const normalizedSource = normalizeInput(original);
     if (!normalizedSource) {
-      return degradedResult('', 'دەقی بەتاڵە؛ پشکنینی زمانی ئەکادیمی ئەنجام نەدرا.');
+      return degradedResult(original, 'دەقی بەتاڵە؛ پشکنینی زمانی ئەکادیمی ئەنجام نەدرا.');
     }
     if (normalizedSource.length > MAX_INPUT_LENGTH) {
       return degradedResult(
