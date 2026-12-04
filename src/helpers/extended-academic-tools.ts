@@ -1,3 +1,29 @@
+import {
+  resolveDoiWithCrossref,
+  lookupIsbnWithOpenLibrary,
+  lookupIssnWithCrossref,
+  lookupPmidWithNcbi,
+  lookupPmcidWithEuropePmc,
+  lookupOpenAlexWork,
+  type PubMedIdentityRecord,
+  type EuropePmcIdentityRecord,
+  type OpenAlexIdentityRecord
+} from './academic-provider-adapters';
+
+export { AcademicProviderError } from './academic-provider-http';
+export {
+  normalizeDoi,
+  normalizeIsbn,
+  normalizeIssn,
+  normalizePmid,
+  normalizePmcid,
+  normalizeOpenAlexId
+} from './academic-identifiers';
+export type {
+  PubMedIdentityRecord,
+  EuropePmcIdentityRecord,
+  OpenAlexIdentityRecord
+} from './academic-provider-adapters';
 export interface ZoteroItem {
   key: string;
   itemType: string;
@@ -149,162 +175,29 @@ export interface WritingTemplateItem {
   structureSections: { heading: string; placeholderGuide: string }[];
 }
 
-/**
- * Fetch publication details by DOI via Crossref API
- */
+/** Provider-backed identifier lookups with shared validation and transport policy. */
 export async function resolveDoi(doi: string): Promise<DoiResolutionResult> {
-  const cleanDoi = doi.trim()
-    .replace(/^doi:\s*/i, '')
-    .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
-    .replace(/[.,;]+$/u, '');
-  if (!/^10\.\d{4,9}\/\S+$/iu.test(cleanDoi)) {
-    throw new Error(`DOI شێوەی دروستی نییە: ${cleanDoi || '(empty)'}`);
-  }
-
-  try {
-    const url = `https://api.crossref.org/works/${encodeURIComponent(cleanDoi)}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (res.ok) {
-      const data = await res.json() as { message?: { title?: string[]; author?: { given?: string; family?: string }[]; publisher?: string; 'container-title'?: string[]; created?: { 'date-parts'?: number[][] }; volume?: string; issue?: string; page?: string; URL?: string } };
-      const msg = data.message || {};
-      const title = msg.title?.[0]?.trim() || '';
-      const authors = msg.author?.map(a => `${a.given || ''} ${a.family || ''}`.trim()).filter(Boolean) || [];
-      const year = String(msg.created?.['date-parts']?.[0]?.[0] || '');
-      const journal = msg['container-title']?.[0]?.trim() || '';
-      const publisher = msg.publisher?.trim() || '';
-      if (!title) {
-        throw new Error(`Crossref record has no authoritative title for DOI: ${cleanDoi}`);
-      }
-
-      const apa = `${authors.join(', ')} (${year}). ${title}. ${journal}, ${msg.volume || ''}(${msg.issue || ''}), ${msg.page || ''}. https://doi.org/${cleanDoi}`;
-
-      return {
-        doi: cleanDoi,
-        title,
-        authors,
-        publisher,
-        journal,
-        publishedYear: year,
-        volume: msg.volume,
-        issue: msg.issue,
-        page: msg.page,
-        url: msg.URL || `https://doi.org/${cleanDoi}`,
-        citationFormattedAPA: apa
-      };
-    }
-  } catch (err) {
-    console.warn('DOI Resolver error:', err);
-  }
-
-  throw new Error(`DOI نەسەلمێنرا یان Crossref بەردەست نەبوو: ${cleanDoi}`);
+  return resolveDoiWithCrossref(doi);
 }
 
-function hasValidIsbnChecksum(isbn: string): boolean {
-  if (/^\d{9}[\dX]$/u.test(isbn)) {
-    const total = isbn.split('').reduce((sum, char, index) => {
-      const digit = index === 9 && char === 'X' ? 10 : Number(char);
-      return sum + digit * (10 - index);
-    }, 0);
-    return total % 11 === 0;
-  }
-
-  if (/^\d{13}$/u.test(isbn)) {
-    const weightedTotal = isbn.slice(0, 12).split('').reduce(
-      (sum, char, index) => sum + Number(char) * (index % 2 === 0 ? 1 : 3),
-      0
-    );
-    return Number(isbn[12]) === (10 - (weightedTotal % 10)) % 10;
-  }
-
-  return false;
-}
-
-/**
- * Fetch book details by ISBN via Open Library API
- */
 export async function lookupIsbn(isbn: string): Promise<IsbnLookupResult> {
-  const cleanIsbn = isbn.replace(/[^0-9X]/gi, '').toUpperCase();
-  if (!hasValidIsbnChecksum(cleanIsbn)) {
-    throw new Error(`ISBN شێوە یان checksum ـی دروستی نییە: ${cleanIsbn}`);
-  }
-  try {
-    const url = `https://openlibrary.org/api/books?bibkeys=ISBN:${cleanIsbn}&format=json&jscmd=data`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (res.ok) {
-      const data = await res.json() as Record<string, { title?: string; authors?: { name?: string }[]; publishers?: { name?: string }[]; publish_date?: string; number_of_pages?: number; cover?: { medium?: string } }>;
-      const key = `ISBN:${cleanIsbn}`;
-      if (data[key]) {
-        const item = data[key];
-        return {
-          isbn: cleanIsbn,
-          title: item.title || `Book (ISBN: ${cleanIsbn})`,
-          authors: item.authors?.map(a => a.name || '').filter(Boolean) || [],
-          publisher: item.publishers?.[0]?.name || 'Unknown publisher',
-          publishDate: item.publish_date || 'n.d.',
-          pages: item.number_of_pages,
-          coverUrl: item.cover?.medium,
-          description: `کتێبی ئەکادیمی تۆمارکراو لە سەرچاوەی ژمارەیی OpenLibrary بۆ ISBN ${cleanIsbn}`
-        };
-      }
-    }
-  } catch (err) {
-    console.warn('ISBN Lookup error:', err);
-  }
-
-  throw new Error(`ISBN نەدۆزرایەوە یان Open Library بەردەست نەبوو: ${cleanIsbn}`);
+  return lookupIsbnWithOpenLibrary(isbn);
 }
 
-/**
- * Lookup ISSN metrics and journal data
- */
 export async function lookupIssn(issn: string): Promise<IssnLookupResult> {
-  const cleanIssn = issn.trim();
-  const compact = cleanIssn.replace(/[^0-9X]/gi, '').toUpperCase();
-  if (!/^\d{7}[\dX]$/.test(compact)) {
-    throw new Error(`ISSN شێوەی دروستی نییە: ${cleanIssn}`);
-  }
+  return lookupIssnWithCrossref(issn);
+}
 
-  const checksum = compact
-    .slice(0, 7)
-    .split('')
-    .reduce((sum, digit, index) => sum + Number(digit) * (8 - index), 0);
-  const remainder = checksum % 11;
-  const expected = remainder === 0 ? '0' : remainder === 1 ? 'X' : String(11 - remainder);
-  if (compact[7] !== expected) {
-    throw new Error(`ISSN check digit دروست نییە: ${cleanIssn}`);
-  }
+export async function lookupPmid(pmid: string): Promise<PubMedIdentityRecord> {
+  return lookupPmidWithNcbi(pmid);
+}
 
-  const normalizedIssn = `${compact.slice(0, 4)}-${compact.slice(4)}`;
-  const res = await fetch(`https://api.crossref.org/journals/${encodeURIComponent(normalizedIssn)}`, {
-    headers: { 'Accept': 'application/json', 'User-Agent': 'AcademicKurdishPlatform/1.0' },
-    signal: AbortSignal.timeout(5000)
-  });
+export async function lookupPmcid(pmcid: string): Promise<EuropePmcIdentityRecord> {
+  return lookupPmcidWithEuropePmc(pmcid);
+}
 
-  if (!res.ok) {
-    throw new Error(`ISSN لە Crossref نەدۆزرایەوە: ${normalizedIssn}`);
-  }
-
-  const data = await res.json() as {
-    message?: {
-      title?: string;
-      publisher?: string;
-    };
-  };
-  const message = data.message;
-  if (!message?.title && !message?.publisher) {
-    throw new Error(`Crossref تۆماری تەواوی ISSN نەگەڕاندەوە: ${normalizedIssn}`);
-  }
-
-  return {
-    issn: normalizedIssn,
-    journalTitle: message.title || 'Unknown journal',
-    publisher: message.publisher || 'Unknown publisher',
-    country: 'Unknown',
-    quartile: null,
-    impactFactor: null,
-    openAccess: null,
-    subjects: []
-  };
+export async function lookupOpenAlexId(id: string): Promise<OpenAlexIdentityRecord> {
+  return lookupOpenAlexWork(id);
 }
 
 /**
