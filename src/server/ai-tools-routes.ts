@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { requireAuth } from '../middleware/auth';
 import { GoogleGenAI } from '@google/genai';
 import { buildUserPromptForTool } from './ai-tools-prompts';
 import { centralizedPromptsManager, AcademicToneVariant } from './prompts/centralized-prompts-manager';
@@ -132,7 +133,7 @@ async function executeDirectIntegration(toolId: string, inputText: string): Prom
 export function createAiToolsRouter(getGeminiClient: () => GoogleGenAI): Router {
   const router = Router();
 
-  router.post('/execute', async (req: Request, res: Response) => {
+  router.post('/execute', requireAuth, async (req: Request, res: Response) => {
     const startTime = Date.now();
     let selectedVariant: AcademicToneVariant = 'formal_academic';
 
