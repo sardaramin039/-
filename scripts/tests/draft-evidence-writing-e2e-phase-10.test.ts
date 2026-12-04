@@ -109,8 +109,7 @@ test('final expanded manuscript travels through Angular audit client and real ve
     const session = auditService.createSession(4);
     const finalExpandedDraft = [
       '## Evidence-based learning',
-      'The original streamed draft introduced the topic and defined the study population.',
-      'Expanded analysis added the following research claim after the stream had completed:',
+      'Initial streamed prose.',
       claim
     ].join('\n\n');
 
