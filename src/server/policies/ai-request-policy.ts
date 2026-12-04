@@ -7,12 +7,11 @@ const AI_PATH_PREFIXES = [
   '/library/search',
   '/chatgpt-sources',
   '/multi-agent',
-  '/multi_agent',
+  '/multi_agent_',
   '/scholarly-evidence',
   '/writing',
   '/research-methods-lab',
-  '/deep_research',
-  '/deep-research',
+  '/deep_research_',
   '/generate_chapter',
   '/grounded_generate',
   '/refine',
@@ -28,14 +27,15 @@ const AI_PATH_PREFIXES = [
   '/analyze_',
   '/harvard_',
   '/simulate_',
-  '/export_'
+  '/export_',
+  '/external-integrations/test-'
 ] as const;
 
 const HIGH_COST_PATHS = [
   '/deep_research_agent',
-  '/deep_research',
+  '/deep_research_',
   '/multi-agent',
-  '/multi_agent',
+  '/multi_agent_',
   '/gemini/smart-generate',
   '/gemini/context-cache',
   '/platform/multi-agent-orchestrate',
@@ -57,7 +57,9 @@ const STANDARD_GENERATION_PATHS = [
 ] as const;
 
 function matchesPath(path: string, prefix: string): boolean {
-  return path === prefix || path.startsWith(prefix.endsWith('_') ? prefix : `${prefix}/`);
+  return path === prefix ||
+    path.startsWith(`${prefix}/`) ||
+    (prefix.endsWith('_') && path.startsWith(prefix));
 }
 
 export function isAiPath(path: string): boolean {
