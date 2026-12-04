@@ -91,7 +91,7 @@ app.use('/api', (req, res, next) => {
 
 // Academic requests can be larger than Express's default 100 KB, but keep a hard upper bound.
 // OCR accepts a bounded 8 MiB decoded image; parse this one route before the general 5 MiB JSON limit.
-app.use('/api/library/ocr', optionalAuth, express.json({ limit: '12mb' }));
+app.use('/api/library/ocr', requireAuth, express.json({ limit: '12mb' }));
 app.use(express.json({ limit: '5mb' }));
 
 // Prompt injection protection middleware
@@ -112,7 +112,7 @@ app.use('/api', optionalAuth, authenticatedRateLimiterMiddleware, aiRequestQuota
 app.use('/api/research-methods-lab', createResearchMethodsLabRouter());
 
 // Public & Scholarly AI Tools (Permit open access so all tools function for everyone)
-app.use('/api/ai-tools', optionalAuth, createAiToolsRouter(getGeminiClient));
+app.use('/api/ai-tools', createAiToolsRouter(getGeminiClient));
 app.use('/api/library', createLibraryRouter(getGeminiClient));
 app.use('/api/external-integrations', createExternalApiRouter());
 app.use('/api', createAcademicRouter(getGeminiClient));
@@ -121,13 +121,13 @@ app.use('/api', createResearchAnalysisRouter(getGeminiClient));
 app.use('/api', createPlagiarismRouter(getGeminiClient));
 app.use('/api', createEvaluationReviewRouter(getGeminiClient));
 app.use('/api', createAcademicSearchIntegrationsRouter(getGeminiClient));
-app.use('/api/chatgpt-sources', optionalAuth, createChatGptAcademicSourcesRouter());
+app.use('/api/chatgpt-sources', createChatGptAcademicSourcesRouter());
 app.use('/api', createAdvancedAcademicToolsRouter(getGeminiClient));
 app.use('/api/platform', createAcademicPlatformRouter(getGeminiClient));
-app.use('/api/writing', optionalAuth, createEvidenceIntelligenceRouter(getGeminiClient));
+app.use('/api/writing', createEvidenceIntelligenceRouter(getGeminiClient));
 app.use('/api/rag', createRagRouter(getGeminiClient));
 app.use('/api', createRagExtractRouter(getGeminiClient));
-app.use('/api/multi-agent', optionalAuth, createMultiAgentRouter(getGeminiClient));
+app.use('/api/multi-agent', createMultiAgentRouter(getGeminiClient));
 app.use('/api/usage', createUsageQuotaRouter());
 app.use('/api/gemini/write-subsection', geminiApiKeyCheckMiddleware, usageQuotaWriteMiddleware);
 app.use('/api/gemini/stream-subsection', geminiApiKeyCheckMiddleware, usageQuotaWriteMiddleware);
