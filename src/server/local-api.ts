@@ -12,11 +12,12 @@ import { createCodebasePdfRouter } from './routes/codebase-pdf.routes';
 import { requireCodebaseExportAccess } from './middleware/codebase-export-auth.middleware';
 import { academicRouter as modularAcademicRouter } from '../routes/academic.router';
 import { geminiApiKeyCheckMiddleware, promptSanitizerMiddleware } from './middleware/security.middleware';
-import { authenticatedRateLimiterMiddleware } from './middleware/rate-limiter.middleware';
+import { rateLimiterMiddleware, authenticatedRateLimiterMiddleware } from './middleware/rate-limiter.middleware';
 import { optionalAuth, requireAuth } from '../middleware/auth';
 import { apiConfigService } from './services/api-config.service';
 import { getGeminiClient } from './services/gemini.service';
 import { createUsageQuotaRouter, usageQuotaWriteMiddleware } from './services/usage-quota.service';
+import { aiRequestQuotaMiddleware } from './services/ai-request-quota.service';
 
 const app = express();
 const port = Number(process.env['MAM_API_PORT'] || 4301);
@@ -55,7 +56,7 @@ app.get('/health', (_req, res) => {
     geminiConfigured: apiConfigService.getApiKeys().length > 0
   });
 });
-app.use('/api', optionalAuth);
+app.use('/api', rateLimiterMiddleware, optionalAuth, authenticatedRateLimiterMiddleware, aiRequestQuotaMiddleware);
 app.use('/api/usage', createUsageQuotaRouter());
 app.use('/api/workspace', requireAuth, createResearchProjectStateRouter(getGeminiClient));
 app.use('/api/defense-rehearsal', requireAuth, createDefenseRehearsalRouter());
@@ -65,12 +66,11 @@ app.use('/api/scholarly', modularAcademicRouter);
 app.use(
   '/api/scholarly-evidence',
   promptSanitizerMiddleware,
-  authenticatedRateLimiterMiddleware,
   geminiApiKeyCheckMiddleware,
   createEvidenceIntelligenceRouter(getGeminiClient)
 );
-app.use('/api/gemini/write-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
-app.use('/api/gemini/stream-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
+app.use('/api/gemini/write-subsection', geminiApiKeyCheckMiddleware, usageQuotaWriteMiddleware);
+app.use('/api/gemini/stream-subsection', geminiApiKeyCheckMiddleware, usageQuotaWriteMiddleware);
 app.use('/api/gemini/verify-draft', authenticatedRateLimiterMiddleware, geminiApiKeyCheckMiddleware);
 app.use('/api/gemini', createGeminiEvolutionRouter());
 app.use('/api/rag', createRagRouter(getGeminiClient));
