@@ -317,6 +317,22 @@ export async function resolveSourceIdentity(
   const decisions = records.map(record => ({ record, match: evaluateSourceIdentityMatch(source, record) }));
   const mismatch = decisions.find(item => !item.match.matched);
   if (mismatch) {
+    if (
+      mismatch.record.kind === 'ISSN' &&
+      !String(source.journal || source.containerTitle || source.publicationTitle || '').trim()
+    ) {
+      return {
+        status: 'unverified',
+        provider: mismatch.record.provider,
+        verifiedIdentifier: mismatch.record.identifier,
+        matchScore: 0,
+        matchThreshold: Math.round(mismatch.match.threshold * 100),
+        metadataAccuracy: 0,
+        details: 'The ISSN record was found, but the source did not provide a journal title to match it against.',
+        rejectedAsFabricated: false,
+        canonicalRecord: mismatch.record
+      };
+    }
     return {
       status: 'rejected',
       provider: mismatch.record.provider,
