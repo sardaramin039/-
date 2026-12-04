@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { GeminiAutoEvolutionEngine, getAutoEvolutionEngine } from './GeminiAutoEvolutionEngine';
 import { apiConfigService, refreshGeminiEnvironment } from './api-config.service';
+import { getAiRequestLimits } from '../policies/ai-request-policy';
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -110,9 +111,12 @@ export function getGeminiClient(): GoogleGenAI {
           let currentParams = { ...typedParams, model: currentTargetModel };
           if (currentParams['config'] && typeof currentParams['config'] === 'object') {
             const cleanedConfig = { ...(currentParams['config'] as Record<string, unknown>) };
-            if (!cleanedConfig['maxOutputTokens']) {
-              cleanedConfig['maxOutputTokens'] = 8192;
-            }
+            const tokenLimit = getAiRequestLimits().maxOutputTokens;
+            const requestedMaxOutputTokens = Number(cleanedConfig['maxOutputTokens']);
+            const maxOutputTokens = Number.isSafeInteger(requestedMaxOutputTokens) && requestedMaxOutputTokens > 0
+              ? Math.min(requestedMaxOutputTokens, tokenLimit)
+              : tokenLimit;
+            cleanedConfig['maxOutputTokens'] = maxOutputTokens;
             // چالاککردنی Deep Thinking Budget (8192) بۆ مۆدێلە توانادارەکان
             if (
               !cleanedConfig['thinkingConfig'] &&
@@ -123,13 +127,6 @@ export function getGeminiClient(): GoogleGenAI {
             if (cleanedConfig['thinkingConfig'] && typeof cleanedConfig['thinkingConfig'] === 'object') {
               const thinkingConfig = cleanedConfig['thinkingConfig'] as Record<string, unknown>;
               const thinkingBudget = Number(thinkingConfig['thinkingBudget']) || 0;
-              if (currentTargetModel.includes('2.5')) {
-                cleanedConfig['maxOutputTokens'] = Math.max(
-                  Number(cleanedConfig['maxOutputTokens']) || 8192,
-                  thinkingBudget + 4096
-                );
-              }
-              const maxOutputTokens = Number(cleanedConfig['maxOutputTokens']) || 8192;
               cleanedConfig['thinkingConfig'] = {
                 ...thinkingConfig,
                 thinkingBudget: Math.min(thinkingBudget, Math.max(0, maxOutputTokens - 1024))
