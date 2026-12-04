@@ -163,7 +163,7 @@ test('provider HTTP transport rejects invalid JSON content types and oversized s
 
 test('Crossref DOI adapter verifies the returned DOI and prefers publication year over deposit year', async () => {
   installFetch(async (input) => {
-    assert.match(String(input), /10%2e1000%2fabc/u);
+    assert.match(String(input), /10\.1000%2Fabc/u);
     return jsonResponse({
       message: {
         DOI: '10.1000/ABC',
