@@ -261,6 +261,7 @@ export class SourceVerificationService {
           providerError: identity.providerError
         }
       );
+      }
     );
 
     const deferredReports = deferredSources.map(source => {
