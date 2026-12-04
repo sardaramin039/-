@@ -4,7 +4,14 @@ export interface AcademicPaper {
   id: string;
   title: string;
   doi?: string;
+  crossrefId?: string;
   isbn?: string;
+  issn?: string;
+  pmid?: string;
+  pmcid?: string;
+  openAlexId?: string;
+  journal?: string;
+  publisher?: string;
   authors: string[];
   publicationYear: number;
   abstract?: string;
@@ -65,6 +72,11 @@ export class AcademicSearchService {
           id: item.id || item.doi || `openalex:${this.stableId(item.display_name || item.title || '')}`,
           title: String(item.display_name || item.title || '').trim(),
           doi: item.doi || undefined,
+          openAlexId: item.id || undefined,
+          pmid: item.ids?.pmid || undefined,
+          pmcid: item.ids?.pmcid || undefined,
+          journal: item.primary_location?.source?.display_name || item.host_venue?.display_name || undefined,
+          publisher: item.publisher || undefined,
           authors: item.authorships?.map((a: any) => a.author?.display_name || '').filter(Boolean) || [],
           publicationYear: Number.isInteger(item.publication_year) ? item.publication_year : 0,
           abstract: item.abstract_inverted_index ? this.decodeAbstract(item.abstract_inverted_index) : undefined,
@@ -129,6 +141,9 @@ export class AcademicSearchService {
             id: item.DOI || `crossref:${this.stableId(item.title?.[0] || '')}`,
             title: String(item.title?.[0] || '').trim(),
             doi: item.DOI,
+            crossrefId: item.DOI,
+            publisher: item.publisher || undefined,
+            journal: item['container-title']?.[0] || undefined,
             authors: item.author?.map((a: any) => `${a.given || ''} ${a.family || ''}`.trim()).filter(Boolean) || [],
             publicationYear: Number.isInteger(year) ? year : 0,
             abstract: cleanAbstract,
@@ -184,6 +199,7 @@ export class AcademicSearchService {
           id: item.id || isbn || `gbooks:${this.stableId(info.title || '')}`,
           title: String(info.title || '').trim(),
           isbn,
+          publisher: info.publisher || undefined,
           authors: info.authors || [],
           publicationYear: year,
           source: 'googlebooks' as const,
@@ -216,6 +232,7 @@ export class AcademicSearchService {
             id: doc.key || isbn || `openlibrary:${this.stableId(doc.title || '')}`,
             title: String(doc.title || '').trim(),
             isbn,
+            publisher,
             authors: Array.isArray(doc.author_name) ? doc.author_name.map((a: any) => String(a || '').trim()).filter(Boolean) : [],
             publicationYear: Number.isInteger(doc.first_publish_year) ? doc.first_publish_year : 0,
             abstract: publisher ? `Published by ${publisher} (Open Library Catalog)` : undefined,
