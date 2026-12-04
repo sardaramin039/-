@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { GoogleGenAI } from '@google/genai';
+import { requireAuth } from '../../middleware/auth';
 
 const MAX_PDF_BYTES = Math.floor(3.6 * 1024 * 1024);
 
@@ -21,7 +22,7 @@ export function createRagExtractRouter(getGeminiClient: () => GoogleGenAI): Rout
    * POST /api/rag/extract-pdf
    * Extracts clean readable text from an uploaded PDF (up to 3.5 MiB) via server-side Gemini multimodal API.
    */
-  router.post('/rag/extract-pdf', async (req, res) => {
+  router.post('/rag/extract-pdf', requireAuth, async (req, res) => {
     try {
       const parsed = extractPdfSchema.safeParse(req.body ?? {});
       if (!parsed.success) {
@@ -99,7 +100,7 @@ export function createRagExtractRouter(getGeminiClient: () => GoogleGenAI): Rout
    * POST /api/generate_embedding
    * Generates a 768-dim semantic vector embedding using server-side Gemini Embeddings API.
    */
-  router.post('/generate_embedding', async (req, res) => {
+  router.post('/generate_embedding', requireAuth, async (req, res) => {
     try {
       const parsed = embeddingSchema.safeParse(req.body ?? {});
       if (!parsed.success) {
