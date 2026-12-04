@@ -31,7 +31,7 @@ describe('full-text evidence enrichment', () => {
       if (url.includes('/PMC123456/fullTextXML')) {
         return new Response(
           '<article><body><p>Peer tutoring improves academic achievement among students in secondary classrooms.</p></body></article>',
-          { status: 200 }
+          { status: 200, headers: { 'content-type': 'application/xml; charset=utf-8' } }
         );
       }
 
@@ -189,6 +189,65 @@ describe('full-text evidence enrichment', () => {
     expect(enriched.evidenceType).toBe('full-text');
     expect(enriched.evidenceProvenance).toBe('server-verified-fulltext');
     expect(enriched.evidenceUrl).toBe(source.url);
+  });
+
+  it('rejects Europe PMC responses with a non-XML content type', async () => {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = decodeURIComponent(String(input));
+      if (url.includes('/search?query=EXT_ID:12345')) {
+        return new Response(JSON.stringify({
+          resultList: { result: [{ pmcid: 'PMC123456', isOpenAccess: 'Y' }] }
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.includes('/PMC123456/fullTextXML')) {
+        return new Response(
+          '<article><body><p>Peer tutoring improves academic achievement among students in secondary classrooms.</p></body></article>',
+          { status: 200, headers: { 'content-type': 'text/html' } }
+        );
+      }
+      throw new Error(`unexpected URL: ${url}`);
+    }) as typeof fetch;
+
+    const [enriched] = await enrichSourcesWithFullText([{
+      id: 'pubmed-12345',
+      title: 'Peer Tutoring Study',
+      pmid: '12345',
+      sourceType: 'PubMed'
+    }], ['peer tutoring improves academic achievement among students']);
+
+    expect(enriched.evidenceText).toBeUndefined();
+    expect(enriched.evidenceProvenance).toBeUndefined();
+  });
+
+  it('rejects oversized Europe PMC XML before parsing or marking evidence trusted', async () => {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = decodeURIComponent(String(input));
+      if (url.includes('/search?query=EXT_ID:12345')) {
+        return new Response(JSON.stringify({
+          resultList: { result: [{ pmcid: 'PMC123456', isOpenAccess: 'Y' }] }
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.includes('/PMC123456/fullTextXML')) {
+        return new Response('<article><body><p>oversized</p></body></article>', {
+          status: 200,
+          headers: {
+            'content-type': 'application/xml',
+            'content-length': String(5 * 1024 * 1024 + 1)
+          }
+        });
+      }
+      throw new Error(`unexpected URL: ${url}`);
+    }) as typeof fetch;
+
+    const [enriched] = await enrichSourcesWithFullText([{
+      id: 'pubmed-12345',
+      title: 'Peer Tutoring Study',
+      pmid: '12345',
+      sourceType: 'PubMed'
+    }], ['peer tutoring improves academic achievement among students']);
+
+    expect(enriched.evidenceText).toBeUndefined();
+    expect(enriched.evidenceProvenance).toBeUndefined();
   });
 
   it('leaves a source unchanged when Europe PMC does not mark it as open access', async () => {
