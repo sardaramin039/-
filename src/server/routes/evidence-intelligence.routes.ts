@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import { GoogleGenAI } from '@google/genai';
+import { requireAuth } from '../../middleware/auth';
 import { z } from 'zod';
 import { evidenceGroundingService } from '../services/evidence-grounding.service';
 import { enrichSourcesWithFullText } from '../services/full-text-evidence.service';
@@ -63,6 +64,7 @@ export function createEvidenceIntelligenceRouter(
   getGeminiClient: () => GoogleGenAI
 ): Router {
   const router = Router();
+  router.use(requireAuth);
 
   router.post('/grounded_generate', async (req, res: Response): Promise<void> => {
     const parsed = groundedGenerationSchema.safeParse(req.body ?? {});

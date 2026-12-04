@@ -78,7 +78,31 @@ try {
   const retiredStorage = await request('/api/local-storage/save', { method: 'POST' });
   assert.equal(retiredStorage.status, 410, 'legacy local filesystem endpoint must remain disabled');
 
-  console.log('Production SSR smoke check passed: server startup, health, HTML response, protected source exports, and retired local-storage API.');
+  const protectedAiRequests = [
+    ['/api/ai-tools/execute', 'POST'],
+    ['/api/multi-agent/orchestrate', 'POST'],
+    ['/api/chatgpt-sources/discover-sources', 'POST'],
+    ['/api/library/ocr', 'POST'],
+    ['/api/rag/extract-pdf', 'POST'],
+    ['/api/generate_embedding', 'POST'],
+    ['/api/gemini/smart-generate', 'POST'],
+    ['/api/gemini/audio-viva', 'POST'],
+    ['/api/writing/grounded_generate', 'POST'],
+    ['/api/plagiarism_check', 'POST']
+  ];
+
+  for (const [path, method] of protectedAiRequests) {
+    const response = await request(path, { method });
+    assert.equal(response.status, 401, `protected AI route must reject anonymous access: ${method} ${path}`);
+  }
+
+  const keyStatus = await request('/api/gemini/key-status');
+  assert.equal(keyStatus.status, 401, 'Gemini key status must reject anonymous access');
+
+  const modelDiscovery = await request('/api/gemini/models');
+  assert.equal(modelDiscovery.status, 401, 'Gemini model discovery must reject anonymous access');
+
+  console.log('Production SSR smoke check passed: runtime startup, health/HTML, protected exports, retired local storage, and anonymous AI-route denial.');
 } finally {
   if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
   await Promise.race([

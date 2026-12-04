@@ -43,7 +43,7 @@ export function createRagRouter(_getGeminiClient: () => GoogleGenAI): Router {
    * POST /api/rag/extract-pdf
    * Extracts readable academic text from an uploaded PDF (up to 3.5 MiB) via getGeminiClient().
    */
-  router.post('/extract-pdf', async (req, res) => {
+  router.post('/extract-pdf', requireAuth, async (req, res) => {
     try {
       const parsed = extractPdfSchema.safeParse(req.body ?? {});
       if (!parsed.success) {

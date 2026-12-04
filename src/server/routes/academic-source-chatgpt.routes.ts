@@ -1,5 +1,5 @@
 import { Router, Response } from 'express';
-import type { AuthRequest } from '../../middleware/auth';
+import { requireAuth, type AuthRequest } from '../../middleware/auth';
 import { z } from 'zod';
 import { openAiChatGptService } from '../services/openai-chatgpt.service';
 
@@ -21,7 +21,7 @@ const organizeReferencesSchema = z.object({
 export function createChatGptAcademicSourcesRouter(): Router {
   const router = Router();
 
-  router.post('/discover-sources', async (req: AuthRequest, res: Response) => {
+  router.post('/discover-sources', requireAuth, async (req: AuthRequest, res: Response) => {
     const openAiEnabled =
       process.env['ENABLE_OPENAI_SOURCE_DISCOVERY'] === 'true' &&
       process.env['ALLOW_BILLABLE_AI'] === 'true';
@@ -49,7 +49,7 @@ export function createChatGptAcademicSourcesRouter(): Router {
     }
   });
 
-  router.post('/organize-references', async (req: AuthRequest, res: Response) => {
+  router.post('/organize-references', requireAuth, async (req: AuthRequest, res: Response) => {
     const openAiEnabled =
       process.env['ENABLE_OPENAI_REFERENCE_FORMATTING'] === 'true' &&
       process.env['ALLOW_BILLABLE_AI'] === 'true';

@@ -3,31 +3,51 @@ const AI_PATH_PREFIXES = [
   '/ai-tools',
   '/agents',
   '/platform',
-  '/library/ocr',
   '/library/search',
+  '/library/ocr',
+  '/library/sync',
   '/chatgpt-sources',
   '/multi-agent',
-  '/multi_agent_',
   '/scholarly-evidence',
   '/writing',
-  '/research-methods-lab',
+  '/deep_research_agent',
   '/deep_research_',
   '/generate_chapter',
   '/grounded_generate',
   '/refine',
+  '/review_structure',
+  '/expand_glossary_term',
   '/semantic_database_search',
   '/multi_academic_search',
-  '/ai_',
+  '/doi_resolver',
+  '/isbn_lookup',
+  '/issn_lookup',
+  '/suggest_sources',
+  '/quick_suggest_sources',
+  '/ai_peer_review',
+  '/analyze_literature_gap',
+  '/harvard_academic_review',
+  '/analyze_academic_rigor',
+  '/academic_consultation',
+  '/construct_methodology',
+  '/multi_agent_pipeline',
+  '/research_intelligence',
   '/research_',
   '/citation_',
   '/fact_',
-  '/plagiarism_',
   '/kurdish_',
-  '/construct_',
-  '/analyze_',
-  '/harvard_',
-  '/simulate_',
   '/export_',
+  '/research_timeline',
+  '/mind_map_generator',
+  '/auto_outline_generator',
+  '/table_figure_generator',
+  '/simulate_viva',
+  '/ai_integrity_audit',
+  '/anonymize_data',
+  '/harvard_quality_audit',
+  '/plagiarism_check',
+  '/rag',
+  '/generate_embedding',
   '/external-integrations/test-'
 ] as const;
 
@@ -36,23 +56,40 @@ const HIGH_COST_PATHS = [
   '/deep_research_',
   '/multi-agent',
   '/multi_agent_',
-  '/agents/run',
+  '/agents',
+  '/ai-tools',
+  '/platform',
+  '/writing',
+  '/chatgpt-sources',
+  '/library/ocr',
+  '/rag/extract-pdf',
+  '/generate_embedding',
   '/gemini/smart-generate',
   '/gemini/context-cache',
   '/gemini/cache-refresh',
-  '/platform/multi-agent-orchestrate',
-  '/writing/grounded_generate',
-  '/scholarly-evidence/grounded_generate'
+  '/gemini/poll-file',
+  '/gemini/audio-dictation',
+  '/gemini/audio-viva',
+  '/gemini/grounded-supports',
+  '/academic_consultation',
+  '/analyze_academic_rigor',
+  '/construct_methodology',
+  '/multi_agent_pipeline',
+  '/research_intelligence',
+  '/ai_peer_review',
+  '/analyze_literature_gap',
+  '/harvard_academic_review',
+  '/mind_map_generator',
+  '/auto_outline_generator',
+  '/table_figure_generator',
+  '/simulate_viva',
+  '/ai_integrity_audit',
+  '/anonymize_data',
+  '/harvard_quality_audit',
+  '/plagiarism_check'
 ] as const;
 
 const STANDARD_GENERATION_PATHS = [
-  '/ai-tools',
-  '/agents',
-  '/platform',
-  '/research-methods-lab',
-  '/writing',
-  '/chatgpt-sources',
-  '/scholarly-evidence',
   '/gemini/write-subsection',
   '/gemini/stream-subsection',
   '/gemini/stream',
@@ -63,22 +100,60 @@ const STANDARD_GENERATION_PATHS = [
   '/gemini/audio-dictation',
   '/gemini/audio-viva',
   '/gemini/generate_embedding',
-  '/library/ocr'
+  '/gemini/count-tokens',
+  '/library/search',
+  '/library/sync',
+  '/rag',
+  '/semantic_database_search',
+  '/multi_academic_search',
+  '/doi_resolver',
+  '/isbn_lookup',
+  '/issn_lookup',
+  '/suggest_sources',
+  '/quick_suggest_sources',
+  '/research_timeline',
+  '/research_',
+  '/citation_',
+  '/fact_',
+  '/kurdish_',
+  '/export_',
+  '/scholarly-evidence'
 ] as const;
+
+// Only these bounded generation endpoints intentionally allow guest access.
+// All other classified AI POST routes require a verified Firebase identity.
+const GUEST_ALLOWED_AI_PATHS = [
+  '/gemini/blueprint',
+  '/gemini/write-subsection',
+  '/gemini/stream-subsection',
+  '/gemini/verify-draft',
+  '/gemini/conclusion'
+] as const;
+
+function normalizePath(path: string): string {
+  const normalized = path.toLowerCase().split('?')[0] || '/';
+  return normalized.startsWith('/api/') ? normalized.slice(4) : normalized;
+}
 
 function matchesPath(path: string, prefix: string): boolean {
   return path === prefix ||
     path.startsWith(`${prefix}/`) ||
-    (prefix.endsWith('_') && path.startsWith(prefix));
+    ((prefix.endsWith('_') || prefix.endsWith('-')) && path.startsWith(prefix));
 }
 
 export function isAiPath(path: string): boolean {
-  const normalized = path.toLowerCase().split('?')[0] || '/';
+  const normalized = normalizePath(path);
   return AI_PATH_PREFIXES.some(prefix => matchesPath(normalized, prefix));
 }
 
+export function requiresAuthenticatedAiAccess(path: string): boolean {
+  const normalized = normalizePath(path);
+  if (!isAiPath(normalized)) return false;
+  return !GUEST_ALLOWED_AI_PATHS.some(prefix => matchesPath(normalized, prefix));
+}
+
 export function getAiRequestCredits(path: string, body?: unknown): number {
-  const normalized = path.toLowerCase().split('?')[0] || '/';
+  const normalized = normalizePath(path);
   const baseCredits = HIGH_COST_PATHS.some(prefix => matchesPath(normalized, prefix))
     ? 5
     : STANDARD_GENERATION_PATHS.some(prefix => matchesPath(normalized, prefix))
@@ -93,8 +168,7 @@ export function getAiRequestCredits(path: string, body?: unknown): number {
     return baseCredits;
   }
 
-  // Large text contexts cost more even when the route itself is not a premium workflow.
-  const sizeCredits = matchesPath(normalized, '/library/ocr')
+  const sizeCredits = matchesPath(normalized, '/library/ocr') || matchesPath(normalized, '/rag/extract-pdf')
     ? Math.max(0, Math.ceil(requestBytes / 1_000_000) - 1) * 5
     : Math.max(0, Math.ceil(requestBytes / 50_000) - 1);
   return baseCredits + sizeCredits;
@@ -109,7 +183,6 @@ export function getAiRequestLimits(): { authenticated: number; guest: number; ma
   return {
     authenticated: Math.min(500, positiveInteger(process.env['AI_DAILY_CREDITS_AUTH'], 180)),
     guest: Math.min(100, positiveInteger(process.env['AI_DAILY_CREDITS_GUEST'], 24)),
-    // This setting is intentionally hard-capped; deployment configuration cannot remove the guard.
     maxOutputTokens: Math.min(16_384, positiveInteger(process.env['AI_MAX_OUTPUT_TOKENS'], 8192))
   };
 }
@@ -151,8 +224,8 @@ export function validateAiRequestShape(path: string, body: unknown): string | nu
     }
   }
 
-  const normalized = path.toLowerCase().split('?')[0] || '/';
-  const isOcr = matchesPath(normalized, '/library/ocr');
+  const normalized = normalizePath(path);
+  const isOcr = matchesPath(normalized, '/library/ocr') || matchesPath(normalized, '/rag/extract-pdf');
   const configuredBytes = isOcr
     ? Number(process.env['AI_MAX_OCR_REQUEST_BYTES']) || 10_000_000
     : Number(process.env['AI_MAX_REQUEST_BYTES']) || 1_500_000;

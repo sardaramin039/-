@@ -3,6 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { multiAgentOrchestratorService } from '../services/multi-agent-orchestrator.service';
 import { AgentStageExecutionError } from '../services/multi-agent-execution-policy.service';
+import { requireAuth } from '../../middleware/auth';
 
 const orchestrationSchema = z.object({
   topic: z.string().trim().min(2).max(500),
@@ -17,7 +18,7 @@ export function createMultiAgentRouter(
 ): Router {
   const router = Router();
 
-  router.post('/orchestrate', async (req, res) => {
+  router.post('/orchestrate', requireAuth, async (req, res) => {
     const parsed = orchestrationSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       res.status(400).json({
