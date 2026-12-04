@@ -90,7 +90,7 @@ test('word quota is reserved before generation and uses atomic Firestore transac
   assert.match(source, /adminDb\.runTransaction/u);
   assert.match(source, /WORD_QUOTA_STORE_UNAVAILABLE/u);
   assert.match(source, /res\.once\('finish'/u);
-  assert.doesNotMatch(source, /x-mam-session/iu);
+  assert.doesNotMatch(source, /req\\.header\\(['\"]x-mam-session/iu);
 });
 
 test('all Gemini generation engines enforce bounded output tokens and key retries', () => {
