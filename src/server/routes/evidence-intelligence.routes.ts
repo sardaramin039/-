@@ -93,15 +93,25 @@ export function createEvidenceIntelligenceRouter(
 
       const groundedChunks = parsed.data.evidenceChunks.flatMap((chunk, index) => {
         const enriched = enrichedSources[index];
-        const report = verified.citationEligibleSources.find(source =>
-          source.sourceId === chunk.sourceId &&
-          source.evidenceText === (enriched as any)?.evidenceText &&
-          source.evidenceType === 'full-text' &&
-          source.evidenceProvenance === 'server-verified-fulltext' &&
-          Boolean(source.evidenceText?.trim())
+        // SourceVerificationService preserves input order in allReports. Pair by index
+        // so duplicate caller-controlled source IDs cannot reuse another claim's report.
+        const report = verified.allReports[index];
+        const matchedServerEvidence = Boolean(
+          report &&
+          report.sourceId === chunk.sourceId &&
+          report.citationEligible === true &&
+          report.identityStatus === 'verified' &&
+          report.evidenceStatus === 'verified' &&
+          report.evidenceType === 'full-text' &&
+          report.evidenceProvenance === 'server-verified-fulltext' &&
+          report.evidenceText === enriched?.evidenceText &&
+          report.verifiedClaimText === enriched?.claimText &&
+          report.evidenceUrl === enriched?.evidenceUrl &&
+          Boolean(report.evidenceText?.trim()) &&
+          Boolean(report.evidenceUrl?.trim())
         );
 
-        if (!report?.evidenceText) return [];
+        if (!matchedServerEvidence || !report?.evidenceText) return [];
 
         return [{
           sourceId: report.sourceId,
