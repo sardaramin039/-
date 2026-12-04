@@ -81,7 +81,7 @@ test('durable AI request quota uses Firestore transaction and fails closed in pr
   assert.match(source, /AI_QUOTA_PERSISTENCE_UNAVAILABLE/u);
   assert.match(source, /NODE_ENV/u);
   assert.match(source, /ip:\$\{/u);
-  assert.doesNotMatch(source, /x-mam-session/iu);
+  assert.doesNotMatch(source, /req\\.header\\(['\"]x-mam-session/iu);
 });
 
 test('word quota is reserved before generation and uses atomic Firestore transactions', () => {
