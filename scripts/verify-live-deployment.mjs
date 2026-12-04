@@ -34,7 +34,7 @@ if (base.protocol !== 'https:' && !(base.protocol === 'http:' && isLoopback)) {
 }
 
 const basePath = base.pathname.replace(/\/+$/u, '');
-const endpoint = (path) => new URL(\`\${basePath}\${path}\`, base.origin);
+const endpoint = (path) => new URL(`${basePath}${path}`, base.origin);
 const timeoutMs = Math.min(60_000, Math.max(3_000, Number(process.env.MAM_SMOKE_TIMEOUT_MS) || 15_000));
 const failures = [];
 
@@ -63,11 +63,11 @@ async function request(path, init = {}) {
 async function check(name, operation) {
   try {
     await operation();
-    console.log(\`PASS \${name}\`);
+    console.log(`PASS ${name}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown verification error';
     failures.push(name);
-    console.error(\`FAIL \${name}: \${message}\`);
+    console.error(`FAIL ${name}: ${message}`);
   }
 }
 
@@ -75,7 +75,7 @@ await check('Production page and security headers', async () => {
   const { response, body } = await request('/', {
     headers: { Accept: 'text/html' }
   });
-  assert(response.status === 200, \`Expected HTTP 200, received \${response.status}.\`);
+  assert(response.status === 200, `Expected HTTP 200, received ${response.status}.`);
   assert(/<html[\s>]/iu.test(body), 'The root response does not look like an HTML application page.');
   assert(response.headers.get('x-content-type-options') === 'nosniff', 'X-Content-Type-Options is missing or incorrect.');
   assert(Boolean(response.headers.get('content-security-policy')), 'Content-Security-Policy is missing.');
@@ -94,7 +94,7 @@ await check('Same-origin CORS preflight', async () => {
       'Access-Control-Request-Headers': 'content-type'
     }
   });
-  assert(response.status === 204, \`Expected HTTP 204, received \${response.status}.\`);
+  assert(response.status === 204, `Expected HTTP 204, received ${response.status}.`);
   assert(response.headers.get('access-control-allow-origin') === base.origin, 'The server did not allow the configured application origin.');
   assert((response.headers.get('access-control-allow-methods') || '').toUpperCase().includes('POST'), 'CORS does not allow POST.');
 });
@@ -103,7 +103,7 @@ await check('Gemini server configuration status (without exposing keys)', async 
   const { response, json } = await request('/api/gemini/key-status', {
     headers: { Accept: 'application/json' }
   });
-  assert(response.status === 200, \`Expected HTTP 200, received \${response.status}.\`);
+  assert(response.status === 200, `Expected HTTP 200, received ${response.status}.`);
   assert(json && json.success === true, 'The key-status endpoint did not return a successful JSON response.');
   assert(json.configured === true, 'No valid server-side Gemini API key is configured.');
 });
@@ -114,7 +114,7 @@ await check('verify-draft route rejects invalid input before provider lookup', a
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ topic: '', draftMarkdown: '' })
   });
-  assert(response.status === 400, \`Expected HTTP 400 for an empty draft, received \${response.status}.\`);
+  assert(response.status === 400, `Expected HTTP 400 for an empty draft, received ${response.status}.`);
   assert(json?.code === 'INVALID_DRAFT_EVIDENCE_REQUEST', 'The request was not rejected by the expected validation guard.');
 });
 
@@ -139,20 +139,20 @@ if (process.env.MAM_LIVE_EVIDENCE === '1') {
         initialFootnoteNumber: 0
       })
     });
-    assert(response.status === 200, \`Expected HTTP 200, received \${response.status}.\`);
+    assert(response.status === 200, `Expected HTTP 200, received ${response.status}.`);
     assert(json?.success === true, 'The live evidence endpoint did not return success.');
     const report = json.evidenceReport;
-    assert(report && ['verified', 'partial'].includes(report.status), \`Evidence status was "\${report?.status || 'missing'}"; a verified exact-text match is required.\`);
+    assert(report && ['verified', 'partial'].includes(report.status), `Evidence status was "${report?.status || 'missing'}"; a verified exact-text match is required.`);
     assert(Array.isArray(report.citations) && report.citations.length > 0, 'No exact-text citation was verified.');
     assert(Number(report.identityVerifiedSourceCount) > 0, 'No source identity was verified.');
-    console.log(\`INFO verified citations=\${report.citations.length}; candidate sources=\${report.candidateSourceCount}; identity-verified sources=\${report.identityVerifiedSourceCount}.\`);
+    console.log(`INFO verified citations=${report.citations.length}; candidate sources=${report.candidateSourceCount}; identity-verified sources=${report.identityVerifiedSourceCount}.`);
   });
 } else {
   console.log('SKIP live-provider exercise (set MAM_LIVE_EVIDENCE=1 to opt in; this sends the supplied test text to the configured evidence service).');
 }
 
 if (failures.length > 0) {
-  console.error(\`\n\${failures.length} verification check(s) failed: \${failures.join(', ')}.\`);
+  console.error(`\n${failures.length} verification check(s) failed: ${failures.join(', ')}.`);
   process.exitCode = 1;
 } else {
   console.log('\nAll selected Phase 11 checks passed.');
