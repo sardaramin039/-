@@ -65,7 +65,7 @@ Only use a synthetic test draft, not a private thesis or unpublished manuscript.
 $env:MAM_PRODUCTION_URL = "https://your-deployed-app.example"
 $env:MAM_LIVE_EVIDENCE = "1"
 $env:MAM_EVIDENCE_TOPIC = "The article's research topic"
-$env:MAM_EVIDENCE_DOI = "10.xxxx/example-doi"
+$env:MAM_EVIDENCE_DOI = "10.1234/replace-with-real-doi"
 $env:MAM_EVIDENCE_DRAFT = "Paste one complete sentence from the article's accessible full text here."
 node scripts/verify-live-deployment.mjs
 ```
