@@ -53,6 +53,7 @@ import { errorMiddleware } from './middleware/error.middleware';
 import { createCodebasePdfRouter } from './server/routes/codebase-pdf.routes';
 import { createRagExtractRouter } from './server/routes/rag-extract.routes';
 import { createUsageQuotaRouter, usageQuotaWriteMiddleware } from './server/services/usage-quota.service';
+import { aiRequestQuotaMiddleware } from './server/services/ai-request-quota.service';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
@@ -107,7 +108,7 @@ const angularApp = new AngularNodeAppEngine({
 app.use('/api/docs', createApiDocsRouter());
 
 // Enable optional authentication and rate limiting for scholarly AI tools and searches
-app.use('/api', optionalAuth, authenticatedRateLimiterMiddleware);
+app.use('/api', optionalAuth, authenticatedRateLimiterMiddleware, aiRequestQuotaMiddleware);
 app.use('/api/research-methods-lab', createResearchMethodsLabRouter());
 
 // Public & Scholarly AI Tools (Permit open access so all tools function for everyone)
@@ -128,8 +129,8 @@ app.use('/api/rag', createRagRouter(getGeminiClient));
 app.use('/api', createRagExtractRouter(getGeminiClient));
 app.use('/api/multi-agent', optionalAuth, createMultiAgentRouter(getGeminiClient));
 app.use('/api/usage', createUsageQuotaRouter());
-app.use('/api/gemini/write-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
-app.use('/api/gemini/stream-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
+app.use('/api/gemini/write-subsection', geminiApiKeyCheckMiddleware, usageQuotaWriteMiddleware);
+app.use('/api/gemini/stream-subsection', geminiApiKeyCheckMiddleware, usageQuotaWriteMiddleware);
 app.use('/api/gemini/verify-draft', geminiApiKeyCheckMiddleware);
 app.use('/api/gemini', createGeminiEvolutionRouter());
 app.use(['/api/codebase-pdf', '/api/codebase-word'], requireAuth, requireCodebaseExportAccess);
