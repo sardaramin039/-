@@ -1,6 +1,12 @@
 import { GoogleGenAI, Schema, HarmCategory, HarmBlockThreshold } from "@google/genai";
 import { diagnoseGeminiStreamError } from "./core-engine-errors";
 import { apiConfigService, parseKeyPool } from "../../server/services/api-config.service";
+import { getAiRequestLimits } from "../../server/policies/ai-request-policy";
+
+function boundedGeminiAttempts(raw: string | undefined, fallback = 2): number {
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? Math.min(3, value) : fallback;
+}
 
 export interface GroundedWebSource {
   title: string;
@@ -264,7 +270,7 @@ export class GeminiCoreEngine {
   public async generateFull<T = string>(req: GenerationRequestConfig): Promise<FullGenerationResult<T>> {
     const { pro, flash } = await this.getOptimalModels();
     const targetModel = req.model || (req.mode === "fast_critic" ? flash : pro);
-    const maxRetries = Math.max(2, Math.min(this.apiKeys.length, 15));
+    const maxRetries = Math.max(1, Math.min(this.apiKeys.length, boundedGeminiAttempts(process.env['GEMINI_MAX_KEY_ATTEMPTS'])));
 
     let useThinking = req.mode === "deep_thinking" || req.mode === "search_grounded" || req.mode === "code_execution";
     let usePenalties = true;
@@ -273,11 +279,15 @@ export class GeminiCoreEngine {
       try {
         const requestKeyIndex = this.activeKeyIndex;
         const ai = this.getClient();
-        const thinkingBudget = Number(req.thinkingBudget ?? 16384);
-        const requestedMaxOutputTokens = Number(req.maxOutputTokens) || 65536;
-        const maxOutputTokens = useThinking && targetModel.includes("gemini-2.5")
-          ? Math.max(requestedMaxOutputTokens, thinkingBudget + 4096)
-          : requestedMaxOutputTokens;
+        const tokenLimit = getAiRequestLimits().maxOutputTokens;
+        const requestedTokens = Number(req.maxOutputTokens);
+        const maxOutputTokens = Number.isSafeInteger(requestedTokens) && requestedTokens > 0
+          ? Math.min(requestedTokens, tokenLimit)
+          : tokenLimit;
+        const requestedThinkingBudget = Number(req.thinkingBudget ?? 8192);
+        const thinkingBudget = Number.isSafeInteger(requestedThinkingBudget)
+          ? Math.max(0, Math.min(requestedThinkingBudget, Math.max(0, maxOutputTokens - 1024)))
+          : Math.max(0, Math.min(8192, maxOutputTokens - 1024));
         const config: Record<string, any> = {
           systemInstruction: req.systemInstruction,
           temperature: req.temperature ?? 0.3,
@@ -394,15 +404,13 @@ export class GeminiCoreEngine {
           throw err;
         }
         const status = Number(err?.status ?? err?.statusCode ?? err?.code);
-        const rotateStatuses = new Set([400, 401, 403, 429, 500, 503]);
-        const shouldRotate =
-          rotateStatuses.has(status) ||
-          /400|403|429|500|503|quota|resource_exhausted|api key not valid|invalid api key|permission_denied|empty model response/.test(msg);
-        if (shouldRotate) {
-          this.rotateKeyOnQuotaError();
-        } else {
-          await new Promise((r) => setTimeout(r, 1200 * attempt));
+        const retryable =
+          [401, 403, 429, 500, 503].includes(status) ||
+          /quota|resource_exhausted|api key not valid|invalid api key|permission_denied|temporarily unavailable|deadline exceeded|timed out|socket hang up|network error/.test(msg);
+        if (!retryable && !(msg.includes("thinking") || msg.includes("empty model response") || msg.includes("penalty"))) {
+          throw err;
         }
+        if (retryable) this.rotateKeyOnQuotaError();
       }
     }
 
@@ -421,14 +429,18 @@ export class GeminiCoreEngine {
   ): Promise<string> {
     const { pro, flash } = await this.getOptimalModels();
     const targetModel = req.mode === "fast_critic" ? flash : pro;
-    const maxRetries = Math.max(1, this.apiKeys.length);
+    const maxRetries = Math.max(1, Math.min(this.apiKeys.length, boundedGeminiAttempts(process.env['GEMINI_MAX_KEY_ATTEMPTS'])));
     let useThinking = true;
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         const requestKeyIndex = this.activeKeyIndex;
         const ai = this.getClient();
-        const maxOutputTokens = req.maxOutputTokens ?? 65536;
+        const tokenLimit = getAiRequestLimits().maxOutputTokens;
+        const requestedTokens = Number(req.maxOutputTokens);
+        const maxOutputTokens = Number.isSafeInteger(requestedTokens) && requestedTokens > 0
+          ? Math.min(requestedTokens, tokenLimit)
+          : tokenLimit;
         const config: Record<string, any> = {
           systemInstruction: req.systemInstruction,
           temperature: req.temperature ?? 0.3,
@@ -439,7 +451,7 @@ export class GeminiCoreEngine {
         if (useThinking) {
           config.thinkingConfig = {
             includeThoughts: true,
-            thinkingBudget: Math.min(req.thinkingBudget ?? 12288, Math.max(0, maxOutputTokens - 1024))
+            thinkingBudget: Math.min(Number(req.thinkingBudget ?? 8192), Math.max(0, maxOutputTokens - 1024))
           };
         }
 
@@ -478,7 +490,7 @@ export class GeminiCoreEngine {
         if (diag.isQuotaOrAuthError) this.rotateKeyOnQuotaError();
         if (attempt === maxRetries) {
           if (targetModel !== flash) return await this.generateStream({ ...req, model: flash }, callbacks);
-          return await this.generate<string>({ ...req, model: flash, responseSchema: undefined });
+          throw err;
         }
       }
     }
