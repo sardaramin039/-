@@ -4,6 +4,13 @@ import { apiConfigService, refreshGeminiEnvironment } from './api-config.service
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+function boundedAttempts(raw: string | undefined, fallback: number, maximum: number): number {
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= 1
+    ? Math.min(value, maximum)
+    : fallback;
+}
+
 export function isTransientError(error: unknown): boolean {
   if (!error) return false;
   const msg = error instanceof Error ? error.message : String(error);
@@ -14,16 +21,15 @@ export function isTransientError(error: unknown): boolean {
     (error as { code?: number })?.code
   );
   return (
-    [400, 403, 429, 500, 503].includes(status) ||
-    lowerMsg.includes('503') ||
-    lowerMsg.includes('429') ||
-    lowerMsg.includes('quota') ||
-    lowerMsg.includes('unavailable') ||
+    [429, 500, 503].includes(status) ||
     lowerMsg.includes('resource_exhausted') ||
-    lowerMsg.includes('limit') ||
-    lowerMsg.includes('overloaded') ||
-    lowerMsg.includes('demand') ||
-    lowerMsg.includes('temporary')
+    lowerMsg.includes('service unavailable') ||
+    lowerMsg.includes('temporarily unavailable') ||
+    lowerMsg.includes('deadline exceeded') ||
+    lowerMsg.includes('timed out') ||
+    lowerMsg.includes('socket hang up') ||
+    lowerMsg.includes('network error') ||
+    lowerMsg.includes('overloaded')
   );
 }
 
@@ -93,7 +99,12 @@ export function getGeminiClient(): GoogleGenAI {
           targetModel = discovered.pro;
         }
 
-        const modelSequence = [targetModel, discovered.flash, discovered.pro].filter((v, i, a) => a.indexOf(v) === i);
+        const maxKeyAttempts = Math.min(keys.length, boundedAttempts(process.env['GEMINI_MAX_KEY_ATTEMPTS'], 2, 3));
+        const maxModelAttempts = boundedAttempts(process.env['GEMINI_MAX_MODEL_ATTEMPTS'], 2, 3);
+        const maxRetriesPerKey = boundedAttempts(process.env['GEMINI_RETRY_ATTEMPTS_PER_KEY'], 1, 2);
+        const modelSequence = [targetModel, discovered.flash, discovered.pro]
+          .filter((v, i, a) => a.indexOf(v) === i)
+          .slice(0, maxModelAttempts);
 
         for (const currentTargetModel of modelSequence) {
           let currentParams = { ...typedParams, model: currentTargetModel };
@@ -131,7 +142,7 @@ export function getGeminiClient(): GoogleGenAI {
             currentParams = { ...currentParams, config: cleanedConfig };
           }
 
-          for (let attempt = 0; attempt < keys.length; attempt++) {
+          for (let attempt = 0; attempt < maxKeyAttempts; attempt++) {
             const activeIndex = (index + attempt) % keys.length;
             const activeClient = geminiClientsPool[activeIndex] as unknown as RobustGoogleGenAI;
 
@@ -139,7 +150,7 @@ export function getGeminiClient(): GoogleGenAI {
             let success = false;
             let result: unknown = null;
 
-            for (let retry = 0; retry < 3; retry++) {
+            for (let retry = 0; retry < maxRetriesPerKey; retry++) {
               try {
                 if (activeIndex === index) {
                   result = await originalGenerateContent(currentParams as unknown as Parameters<typeof client.models.generateContent>[0]);
@@ -169,19 +180,24 @@ export function getGeminiClient(): GoogleGenAI {
                 }
 
                 if (isTransient) {
+                  const lowerError = errMsg.toLowerCase();
+                  const invalidKeyError =
+                    lowerError.includes('api key not valid') ||
+                    lowerError.includes('invalid api key') ||
+                    lowerError.includes('permission_denied');
                   const requiresKeyRotation =
-                    status === 400 ||
-                    status === 429 ||
+                    status === 401 ||
                     status === 403 ||
-                    status === 500 ||
-                    status === 503 ||
-                    errMsg.includes('400') ||
-                    errMsg.includes('429') ||
-                    errMsg.includes('403') ||
-                    errMsg.includes('500') ||
-                    errMsg.includes('503') ||
-                    errMsg.toLowerCase().includes('quota') ||
-                    errMsg.toLowerCase().includes('resource_exhausted');
+                    status === 429 ||
+                    invalidKeyError ||
+                    lowerError.includes('quota') ||
+                    lowerError.includes('resource_exhausted');
+
+                  // A malformed request is not made cheaper by trying other keys/models.
+                  // Only explicit thinking-config incompatibility gets the existing config repair.
+                  if (status === 400 && !lowerError.includes('thinking') && !invalidKeyError) {
+                    throw error;
+                  }
                   if (requiresKeyRotation) {
                     break;
                   }
