@@ -36,14 +36,23 @@ const HIGH_COST_PATHS = [
   '/deep_research_',
   '/multi-agent',
   '/multi_agent_',
+  '/agents/run',
   '/gemini/smart-generate',
   '/gemini/context-cache',
+  '/gemini/cache-refresh',
   '/platform/multi-agent-orchestrate',
   '/writing/grounded_generate',
   '/scholarly-evidence/grounded_generate'
 ] as const;
 
 const STANDARD_GENERATION_PATHS = [
+  '/ai-tools',
+  '/agents',
+  '/platform',
+  '/research-methods-lab',
+  '/writing',
+  '/chatgpt-sources',
+  '/scholarly-evidence',
   '/gemini/write-subsection',
   '/gemini/stream-subsection',
   '/gemini/stream',
@@ -53,6 +62,7 @@ const STANDARD_GENERATION_PATHS = [
   '/gemini/grounded-supports',
   '/gemini/audio-dictation',
   '/gemini/audio-viva',
+  '/gemini/generate_embedding',
   '/library/ocr'
 ] as const;
 
