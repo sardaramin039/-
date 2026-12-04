@@ -119,11 +119,11 @@ export async function resolveDoiWithCrossref(value: string): Promise<DoiProvider
 
   const record = data.message;
   if (!record) return notFound('Crossref', doi);
-  if (record.DOI && normalizeDoi(record.DOI) !== doi) {
+  if (!record.DOI || normalizeDoi(record.DOI) !== doi) {
     throw new AcademicProviderError(
       'Crossref',
       'INVALID_RESPONSE',
-      'Crossref returned a DOI that does not match the requested identifier.',
+      'Crossref did not confirm the exact requested DOI.',
       { attempts: 1, retryable: false }
     );
   }
