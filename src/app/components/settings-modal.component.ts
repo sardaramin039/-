@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, input, output, signal, computed } from '@angular/core';
+import { Component, ChangeDetectionStrategy, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ScholarlyDiagnosticsPanelComponent } from './scholarly-diagnostics-panel.component';
 
@@ -66,56 +66,45 @@ import { ScholarlyDiagnosticsPanelComponent } from './scholarly-diagnostics-pane
             <select id="mam-model-select" [value]="selectedModel()" (change)="onModelChange($event)"
                     class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">
               <option value="gemini-2.5-flash">Gemini 2.5 Flash (خێرا و ستاندارد)</option>
-              <option value="gemini-2.0-flash">Gemini 2.0 Flash (جێگرەوەی خێرا)</option>
+              <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (خێراترین و سووک)</option>
               <option value="gemini-2.5-pro">Gemini 2.5 Pro (قووڵترین ئاست)</option>
+              <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (ئاستی پێشکەوتوو)</option>
             </select>
           </div>
 
           <div class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0">
-                <div class="text-xs font-bold text-slate-200">دۆخی گەشەپێدەر / کلیلی ناوخۆیی (Developer / Local Key)</div>
-                <p class="text-[11px] text-slate-400">
-                  بە شێوەی بنەڕەتی سێرڤەری پارێزراو بەکاردێت. کلیلەکانی ناوخۆیی تەنها بۆ تاقیکردنەوەی گەشەپێدەرن ({{ apiKeysCount() }} کلیل).
+                <div class="text-xs font-bold text-emerald-300">بەڕێوەبردنی سێرڤەری Gemini (Server-Side)</div>
+                <p class="text-[11px] text-slate-400 leading-5">
+                  هەموو داواکارییەکانی Gemini لە ڕێگەی سێرڤەرەوە ئەنجام دەدرێن. کلیلەکەت لە بەشی <strong class="text-slate-200">Settings &gt; Secrets</strong> دادەنرێت ({{ apiKeysCount() }} کلیل لە سێرڤەر).
                 </p>
               </div>
-              <button type="button" (click)="toggleDeveloperKeys()" [attr.aria-pressed]="showKeyInputs()"
-                      class="min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold shrink-0 border transition"
-                      [class.bg-amber-600]="showKeyInputs()"
-                      [class.border-amber-400]="showKeyInputs()"
-                      [class.text-white]="showKeyInputs()"
-                      [class.bg-slate-800]="!showKeyInputs()"
-                      [class.border-slate-700]="!showKeyInputs()"
-                      [class.text-slate-300]="!showKeyInputs()">
-                {{ showKeyInputs() ? 'شاردنەوە' : 'پیشاندان' }}
-              </button>
+              <span class="min-h-[30px] px-3 py-1 rounded-xl text-[11px] font-bold shrink-0 border inline-flex items-center"
+                    [class.bg-emerald-950/60]="serverConfigured()"
+                    [class.border-emerald-500/40]="serverConfigured()"
+                    [class.text-emerald-300]="serverConfigured()"
+                    [class.bg-amber-950/40]="!serverConfigured()"
+                    [class.border-amber-500/40]="!serverConfigured()"
+                    [class.text-amber-300]="!serverConfigured()">
+                {{ serverConfigured() ? 'ئامادەیە' : 'ڕێکنەخراوە' }}
+              </span>
             </div>
 
-            @if (showKeyInputs()) {
-              <div class="space-y-2.5 pt-2 border-t border-slate-800">
-                <div>
-                  <label for="mam-keys-textarea" class="block text-xs font-bold text-emerald-300 mb-1">کلیلی ناوخۆیی (یان چەند کلیلێک بە فاریزە):</label>
-                  <textarea id="mam-keys-textarea" rows="3" [value]="rawKeysInput()" (input)="onRawKeysInput($event)"
-                            placeholder="AIzaSy..." dir="ltr"
-                            class="w-full p-3 rounded-xl bg-slate-900 border border-emerald-600/70 text-xs font-mono text-emerald-300"></textarea>
-                </div>
-
-                @if (keyTestStatus()) {
-                  <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs leading-6"
-                       [class.text-emerald-400]="keyTestStatus().includes('✅')"
-                       [class.border-emerald-500]="keyTestStatus().includes('✅')"
-                       [class.text-amber-300]="!keyTestStatus().includes('✅')">
-                    {{ keyTestStatus() }}
-                  </div>
-                }
-
-                <button type="button" (click)="testKey.emit()" [disabled]="isTestingKey()"
-                        class="min-h-[40px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5">
-                  <span class="material-icons text-sm">fact_check</span>
-                  <span>{{ isTestingKey() ? 'تاقیدەکرێتەوە...' : 'تاقیکردنەوەی کلیلی ناوخۆیی' }}</span>
-                </button>
+            @if (keyTestStatus()) {
+              <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs leading-6"
+                   [class.text-emerald-400]="keyTestStatus().includes('✅')"
+                   [class.border-emerald-500]="keyTestStatus().includes('✅')"
+                   [class.text-amber-300]="!keyTestStatus().includes('✅')">
+                {{ keyTestStatus() }}
               </div>
             }
+
+            <button type="button" (click)="testKey.emit()" [disabled]="isTestingKey()"
+                    class="min-h-[40px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5">
+              <span class="material-icons text-sm">fact_check</span>
+              <span>{{ isTestingKey() ? 'تاقیدەکرێتەوە...' : 'تاقیکردنەوەی پەیوەندیی سێرڤەر' }}</span>
+            </button>
           </div>
         </div>
 
@@ -133,8 +122,8 @@ import { ScholarlyDiagnosticsPanelComponent } from './scholarly-diagnostics-pane
 })
 export class SettingsModalComponent {
   apiKeysCount = input.required<number>();
+  serverConfigured = input<boolean>(false);
   selectedModel = input.required<string>();
-  rawKeysInput = input.required<string>();
   keyTestStatus = input.required<string>();
   isTestingKey = input.required<boolean>();
   isDownloadingCodebasePdf = input.required<boolean>();
@@ -142,30 +131,13 @@ export class SettingsModalComponent {
   isProductionMode = input<boolean>(true);
 
   selectedModelChange = output<string>();
-  rawKeysInputChange = output<string>();
   downloadCodebasePdf = output<boolean>();
   testKey = output<void>();
   saveSettings = output<void>();
   closeModal = output<void>();
 
-  private readonly developerKeysOverride = signal<boolean | null>(null);
-  readonly showKeyInputs = computed(() => {
-    const override = this.developerKeysOverride();
-    if (override !== null) return override;
-    return !this.isProductionMode();
-  });
-
-  toggleDeveloperKeys(): void {
-    this.developerKeysOverride.set(!this.showKeyInputs());
-  }
-
   onModelChange(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
     if (target) this.selectedModelChange.emit(target.value);
-  }
-
-  onRawKeysInput(event: Event): void {
-    const target = event.target as HTMLTextAreaElement | null;
-    if (target) this.rawKeysInputChange.emit(target.value);
   }
 }

@@ -3,7 +3,8 @@ import { robustParseJson } from '../utils/json-repair';
 import { sourceVerificationService } from './source-verification.service';
 import { linkClaimsToEvidence } from './research-evidence-linking';
 import { enrichSourcesWithFullText } from './full-text-evidence.service';
-import { openAiChatGptService } from './openai-chatgpt.service';
+import { geminiSourcesService } from './gemini-sources.service';
+import { apiConfigService } from './api-config.service';
 import { academicSearchService, AcademicPaper } from '../../services/academic-search.service';
 import {
   fetchSemanticScholar,
@@ -180,13 +181,8 @@ function safeJson(responseText: string, fallback: any): any {
 
 export class ResearchIntelligenceService {
   async discover(topic: string, discipline: string) {
-    const openAiEnabled =
-      process.env['ENABLE_OPENAI_SOURCE_DISCOVERY'] === 'true' &&
-      process.env['ALLOW_BILLABLE_AI'] === 'true' &&
-      Boolean(process.env['OPENAI_API_KEY']?.trim());
-
-    if (openAiEnabled) {
-      const result = await openAiChatGptService.discoverAcademicSources({
+    if (apiConfigService.getApiKeys().length > 0) {
+      const result = await geminiSourcesService.discoverAcademicSources({
         query: topic,
         discipline,
         limit: 24
@@ -197,7 +193,7 @@ export class ResearchIntelligenceService {
         sources,
         total: sources.length,
         providers: [result.provider],
-        verificationPolicy: 'ChatGPT web-search candidates are not citations until identity and evidence are verified'
+        verificationPolicy: 'Gemini and academic-index candidates are not citations until identity and evidence are verified'
       };
     }
 
@@ -329,22 +325,22 @@ JSON:
     const analysisResults: PromiseSettledResult<{ text?: string }>[] = ai
       ? await Promise.allSettled([
           ai.models.generateContent({
-            model: 'gemini-3.8-flash',
+            model: 'gemini-2.5-flash',
             contents: plannerPrompt,
             config: { responseMimeType: 'application/json', temperature: 0.2 }
           }),
           ai.models.generateContent({
-            model: 'gemini-3.8-flash',
+            model: 'gemini-2.5-flash',
             contents: methodologyPrompt,
             config: { responseMimeType: 'application/json', temperature: 0.1 }
           }),
           ai.models.generateContent({
-            model: 'gemini-3.8-flash',
+            model: 'gemini-2.5-flash',
             contents: factPrompt,
             config: { responseMimeType: 'application/json', temperature: 0.1 }
           }),
           ai.models.generateContent({
-            model: 'gemini-3.8-flash',
+            model: 'gemini-2.5-flash',
             contents: consistencyPrompt,
             config: { responseMimeType: 'application/json', temperature: 0.1 }
           })

@@ -8,13 +8,14 @@ import {
 
 export async function fetchOpenAlex(query: string): Promise<AcademicSourceItem[]> {
   try {
+    const mailto = String(process.env['CROSSREF_MAILTO'] || 'research@mam-library.org').trim();
     const url =
-      `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=4&select=id,doi,title,authorships,publication_year,primary_location,cited_by_count,abstract_inverted_index`;
+      `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=4&mailto=${encodeURIComponent(mailto)}&select=id,doi,title,authorships,publication_year,primary_location,cited_by_count,abstract_inverted_index`;
     const res = await fetch(url, {
-      headers: { Accept: 'application/json', 'User-Agent': 'Mam-Professor-Academic-Platform/1.0' },
+      headers: { Accept: 'application/json', 'User-Agent': `Mam-Professor-Academic-Platform/1.0 (mailto:${mailto})` },
       signal: AbortSignal.timeout(5000)
     });
-    if (!res.ok) throw new Error(`OpenAlex HTTP ${res.status}`);
+    if (!res.ok) return [];
 
     const data = await res.json() as {
       results?: Array<{
@@ -65,23 +66,22 @@ export async function fetchOpenAlex(query: string): Promise<AcademicSourceItem[]
             : {})
         });
       });
-  } catch (err) {
-    console.warn('OpenAlex fetch failed; returning no synthetic records.', err);
+  } catch {
     return [];
   }
 }
 
 export async function fetchCrossref(query: string): Promise<AcademicSourceItem[]> {
   try {
-    const mailto = String(process.env['CROSSREF_MAILTO'] || '').trim();
-    const mailtoParam = mailto ? `&mailto=${encodeURIComponent(mailto)}` : '';
+    const mailto = String(process.env['CROSSREF_MAILTO'] || 'research@mam-library.org').trim();
+    const mailtoParam = `&mailto=${encodeURIComponent(mailto)}`;
     const url =
       `https://api.crossref.org/works?query.bibliographic=${encodeURIComponent(query)}&rows=4&select=DOI,title,author,publisher,published,issued,URL,container-title,is-referenced-by-count,abstract${mailtoParam}`;
     const res = await fetch(url, {
-      headers: { Accept: 'application/json', 'User-Agent': 'Mam-Professor-Academic-Platform/1.0' },
+      headers: { Accept: 'application/json', 'User-Agent': `Mam-Professor-Academic-Platform/1.0 (mailto:${mailto})` },
       signal: AbortSignal.timeout(5000)
     });
-    if (!res.ok) throw new Error(`Crossref HTTP ${res.status}`);
+    if (!res.ok) return [];
 
     const data = await res.json() as {
       message?: {
@@ -134,8 +134,7 @@ export async function fetchCrossref(query: string): Promise<AcademicSourceItem[]
           ...(item.URL ? { evidenceUrl: item.URL } : {})
         });
       });
-  } catch (err) {
-    console.warn('Crossref fetch failed; returning no synthetic records.', err);
+  } catch {
     return [];
   }
 }

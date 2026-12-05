@@ -37,7 +37,7 @@ export class GeminiSseStreamService {
         body: JSON.stringify({
           prompt: options.prompt,
           systemInstruction: options.systemInstruction || '',
-          model: options.model || 'gemini-3.8-flash'
+          model: options.model || 'gemini-2.5-flash'
         })
       });
 
@@ -66,18 +66,19 @@ export class GeminiSseStreamService {
             break;
           }
 
+          let parsed: { text?: string; error?: string } | null = null;
           try {
-            const parsed = JSON.parse(dataPayload);
-            if (parsed.text) {
-              accumulated += parsed.text;
-              this.streamedText.set(accumulated);
-              options.onChunk?.(parsed.text);
-            }
-            if (parsed.error) {
-              throw new Error(parsed.error);
-            }
+            parsed = JSON.parse(dataPayload);
           } catch {
             // Ignore non-JSON control signals
+          }
+          if (parsed?.text) {
+            accumulated += parsed.text;
+            this.streamedText.set(accumulated);
+            options.onChunk?.(parsed.text);
+          }
+          if (parsed?.error) {
+            throw new Error(parsed.error);
           }
         }
       }

@@ -6,7 +6,7 @@ import { SourceVerificationComponent } from './source-verification.component';
 import { AutomatedBibliographyGeneratorComponent } from './components/automated-bibliography-generator.component';
 import { D3CitationGraphComponent } from '../d3-charts/d3-citation-graph.component';
 import { ApiBibliographySearchComponent } from './components/api-bibliography-search.component';
-import { ChatGptSourcesHubComponent } from './components/chatgpt-sources-hub.component';
+import { GeminiSourcesHubComponent } from './components/gemini-sources-hub.component';
 import { VerifiedSourceCardsComponent } from './components/verified-source-cards.component';
 
 @Component({
@@ -19,7 +19,7 @@ import { VerifiedSourceCardsComponent } from './components/verified-source-cards
     AutomatedBibliographyGeneratorComponent,
     D3CitationGraphComponent,
     ApiBibliographySearchComponent,
-    ChatGptSourcesHubComponent,
+    GeminiSourcesHubComponent,
     VerifiedSourceCardsComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -102,13 +102,13 @@ import { VerifiedSourceCardsComponent } from './components/verified-source-cards
 
         <button
           type="button"
-          (click)="activeSubTab.set('chatgpt_sources')"
-          [class]="activeSubTab() === 'chatgpt_sources'
+          (click)="activeSubTab.set('gemini_sources')"
+          [class]="activeSubTab() === 'gemini_sources'
             ? 'bg-emerald-600 text-white font-bold'
             : 'bg-slate-800/80 text-emerald-300 hover:bg-slate-700'"
           class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 transition-all cursor-pointer shrink-0 border border-emerald-500/30">
-          <mat-icon class="text-sm text-emerald-400">psychology</mat-icon>
-          <span>دۆزینەوە و ڕێکخستن بە ChatGPT</span>
+          <mat-icon class="text-sm text-emerald-400">auto_awesome</mat-icon>
+          <span>دۆزینەوە و ڕێکخستن بە Gemini</span>
         </button>
 
         <button
@@ -148,9 +148,9 @@ import { VerifiedSourceCardsComponent } from './components/verified-source-cards
         <app-source-verification></app-source-verification>
       }
 
-      <!-- Tab 6: ChatGPT Academic Sources Hub -->
-      @if (activeSubTab() === 'chatgpt_sources') {
-        <app-chatgpt-sources-hub></app-chatgpt-sources-hub>
+      <!-- Tab 6: Gemini Academic Sources Hub -->
+      @if (activeSubTab() === 'gemini_sources') {
+        <app-gemini-sources-hub></app-gemini-sources-hub>
       }
     </div>
   `
@@ -158,7 +158,7 @@ import { VerifiedSourceCardsComponent } from './components/verified-source-cards
 export class CitationFeatureComponent {
   sources = input<AcademicSourceModel[]>([]);
   addSourceRequested = output<void>();
-  activeSubTab = signal<'auto_bib' | 'citation_graph' | 'api_search' | 'sources_list' | 'verify' | 'chatgpt_sources'>('chatgpt_sources');
+  activeSubTab = signal<'auto_bib' | 'citation_graph' | 'api_search' | 'sources_list' | 'verify' | 'gemini_sources'>('gemini_sources');
 
   exportToBibTeX(): void {
     const eligibleSources = this.sources().filter(source => {

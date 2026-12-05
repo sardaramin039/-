@@ -2,11 +2,10 @@ import { Component, ChangeDetectionStrategy, signal, inject } from '@angular/cor
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
-import { ChatGptSourcesService, DiscoveredAcademicSource } from '../../../services/chatgpt-sources.service';
+import { GeminiSourcesService, DiscoveredAcademicSource } from '../../../services/gemini-sources.service';
 
 @Component({
-  selector: 'app-chatgpt-sources-hub',
-  standalone: true,
+  selector: 'app-gemini-sources-hub',
   imports: [CommonModule, ReactiveFormsModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -15,27 +14,27 @@ import { ChatGptSourcesService, DiscoveredAcademicSource } from '../../../servic
       <div class="p-3.5 bg-gradient-to-r from-emerald-950/40 via-slate-900 to-indigo-950/40 border border-emerald-500/30 rounded-2xl flex items-center justify-between flex-wrap gap-2">
         <div class="flex items-center gap-3">
           <div class="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30">
-            <mat-icon class="text-lg">psychology</mat-icon>
+            <mat-icon class="text-lg">auto_awesome</mat-icon>
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <h4 class="text-xs font-bold text-white">مۆدیوڵی زیرەکی دەستکردی ChatGPT بۆ سەرچاوە و بەیبلۆگرافی</h4>
+              <h4 class="text-xs font-bold text-white">مۆدیوڵی زیرەکی دەستکردی Google Gemini بۆ سەرچاوە و بەیبلۆگرافی</h4>
               <span class="text-[9px] px-2 py-0.5 rounded-full font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                FREE MODE (DEFAULT)
+                GEMINI EXCLUSIVE
               </span>
               <span class="text-[9px] px-2 py-0.5 rounded-full font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 flex items-center gap-1">
                 <mat-icon class="text-[10px]">verified</mat-icon>
-                CHATGPT OPTIONAL
+                SEARCH GROUNDING
               </span>
             </div>
-            <p class="text-[11px] text-slate-400">لە مۆدی خۆڕایی، سەرچاوەکان لە بنکەدراوە ئەکادیمییە خۆڕاییەکان دەدۆزرێنەوە؛ ChatGPT تەنها ئەگەر بە ئەنقەست چالاک بکرێت بەکاردێت و هەموو سەرچاوەکان verification دەکرێن</p>
+            <p class="text-[11px] text-slate-400">سەرچاوەکان بە تەنها لە ڕێگەی Google Gemini و بنکەدراوە ئەکادیمییە ڕاستەقینەکانەوە دەدۆزرێنەوە و پشکنینیان بۆ دەکرێت</p>
           </div>
         </div>
 
         <div class="flex items-center gap-1.5 bg-slate-950/60 px-3 py-1 rounded-xl border border-slate-800 text-[11px] font-mono text-slate-300">
-          <mat-icon class="text-xs text-emerald-400">lock</mat-icon>
-          <span>دۆزینەوەی سەرچاوە: خۆڕایی</span>
+          <mat-icon class="text-xs text-emerald-400">bolt</mat-icon>
+          <span>بزوێنەر: Google Gemini</span>
         </div>
       </div>
 
@@ -83,7 +82,7 @@ import { ChatGptSourcesService, DiscoveredAcademicSource } from '../../../servic
               </div>
 
               <div class="space-y-1">
-                <label class="text-[11px] font-semibold text-slate-300">دیۆسپلین / بوار</label>
+                <label class="text-[11px] font-semibold text-slate-300">دیسیپلین / بوار</label>
                 <select
                   formControlName="discipline"
                   class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
@@ -100,7 +99,7 @@ import { ChatGptSourcesService, DiscoveredAcademicSource } from '../../../servic
             <div class="flex items-center justify-between pt-1">
               <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
                 <mat-icon class="text-xs text-emerald-400">info</mat-icon>
-                <span>گەڕان لە گۆڤارە پیاچوونەوەکراوەکان (Peer-reviewed journals) ئەنجام دەدرێت</span>
+                <span>گەڕان لە ڕێگەی Google Gemini Search Grounding و گۆڤارە ئەکادیمییەکان ئەنجام دەدرێت</span>
               </div>
 
               <button
@@ -112,7 +111,7 @@ import { ChatGptSourcesService, DiscoveredAcademicSource } from '../../../servic
                   <span>لە گەڕاندایە...</span>
                 } @else {
                   <mat-icon class="text-xs">travel_explore</mat-icon>
-                  <span>دۆزینەوەی سەرچاوەکان</span>
+                  <span>دۆزینەوەی سەرچاوەکان بە Gemini</span>
                 }
               </button>
             </div>
@@ -162,7 +161,7 @@ import { ChatGptSourcesService, DiscoveredAcademicSource } from '../../../servic
                         (click)="copyCitation(src.citationHarvard)"
                         class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded flex items-center gap-1 transition-colors cursor-pointer">
                         <mat-icon class="text-[12px]">content_copy</mat-icon>
-                        <span>Harvard کۆپیکردنی</span>
+                        <span>کۆپیکردنی Harvard</span>
                       </button>
                     </div>
                   </div>
@@ -206,7 +205,7 @@ import { ChatGptSourcesService, DiscoveredAcademicSource } from '../../../servic
               <textarea
                 formControlName="rawReferences"
                 rows="4"
-                placeholder="لیستی سەرچاوەکانت لێرە دابنێ؛ ChatGPT بە شێوەیەکی زانستی پشکنینیان بۆ دەکات، هەڵەکانیان ڕاستدەکاتەوە، و بەپێی ئەلفوبێ ڕێکیان دەخات..."
+                placeholder="لیستی سەرچاوەکانت لێرە دابنێ؛ Google Gemini بە شێوەیەکی زانستی ڕێکیان دەخات و فۆرماتیان دەکات..."
                 class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 resize-none font-mono"
               ></textarea>
             </div>
@@ -222,7 +221,7 @@ import { ChatGptSourcesService, DiscoveredAcademicSource } from '../../../servic
                   <span>لە ڕێکخستندایە...</span>
                 } @else {
                   <mat-icon class="text-xs">sort_by_alpha</mat-icon>
-                  <span>ڕێکخستن بە ChatGPT</span>
+                  <span>ڕێکخستن بە Gemini</span>
                 }
               </button>
             </div>
@@ -261,18 +260,16 @@ import { ChatGptSourcesService, DiscoveredAcademicSource } from '../../../servic
     </div>
   `
 })
-export class ChatGptSourcesHubComponent {
+export class GeminiSourcesHubComponent {
   private fb = inject(FormBuilder);
-  private chatGptService = inject(ChatGptSourcesService);
+  private geminiSourcesService = inject(GeminiSourcesService);
 
   activeMode = signal<'discover' | 'organize'>('discover');
   isLoading = signal(false);
 
-  // Discover state
   discoveredList = signal<DiscoveredAcademicSource[]>([]);
   thematicSummary = signal<string>('');
 
-  // Organize state
   curatedBibliography = signal<string>('');
   inTextGuide = signal<string>('');
 
@@ -292,7 +289,7 @@ export class ChatGptSourcesHubComponent {
     this.isLoading.set(true);
     try {
       const formVal = this.discoverForm.value;
-      const res = await this.chatGptService.discoverSources(
+      const res = await this.geminiSourcesService.discoverSources(
         formVal.query || '',
         formVal.discipline || 'گشتی'
       );
@@ -310,10 +307,10 @@ export class ChatGptSourcesHubComponent {
     this.isLoading.set(true);
     try {
       const formVal = this.organizeForm.value;
-      const res = await this.chatGptService.organizeReferences(
+      const res = await this.geminiSourcesService.organizeReferences(
         formVal.topic || '',
         formVal.rawReferences || '',
-        (formVal.citationStyle as any) || 'harvard'
+        (formVal.citationStyle as 'harvard' | 'apa' | 'mla' | 'chicago') || 'harvard'
       );
       this.curatedBibliography.set(res.curatedBibliography || '');
       this.inTextGuide.set(res.inTextCitationGuide || '');

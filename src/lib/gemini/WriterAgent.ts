@@ -243,9 +243,9 @@ ${loadAcademicPromptModule(params.discipline || '')}
 - هێڵی بابەتی: ${params.centralThesisThread || "پاراستنی تەبایی گوتاری زانستی"}
 ${params.lockedTerminology && params.lockedTerminology.length > 0 ? `- زاراوە نەگۆڕەکان: ${params.lockedTerminology.join("، ")}` : ""}
 - بەش: ${params.chapterTitle} | تەوەر: ${params.sectionTitle}
-- لقی ئێستا: ${params.subSection.code} - ${params.subSection.title}
+- لقی ئێستا: ${params.subSection.code || ""} - ${params.subSection.title}
 - ئامانجی وشەکان: لانیکەم ${targetWords} وشەی ئەکادیمی بێ کورتکردنەوە.
-- تەوەری ورد بۆ تاوتوێکردن: ${params.subSection.microTopicsToCover.join("، ")}
+- تەوەری ورد بۆ تاوتوێکردن: ${(Array.isArray(params.subSection.microTopicsToCover) ? params.subSection.microTopicsToCover : []).join("، ")}
 ${params.previousClosingParagraph ? `- دوایین پەرەگرافی پێشوو (بەستنەوەی لۆژیکی لەگەڵ ئەمەدا دەست پێبکە): "${params.previousClosingParagraph}"` : ""}
 ${params.nextSubSectionTitle ? `- زەمینەسازی بۆ لقی داهاتوو: (${params.nextSubSectionTitle})` : ""}
 ${matrixDirectives ? `\n[کۆنتڕۆڵە تایبەتە ئەکادیمییە چالاکەکان]:\n${matrixDirectives}\n` : ""}

@@ -22,7 +22,7 @@ function isAiPath(path: string): boolean {
     normalized.startsWith('/platform/') ||
     normalized.startsWith('/library/search') ||
     normalized.startsWith('/library/ocr') ||
-    normalized.startsWith('/chatgpt-sources/') ||
+    normalized.startsWith('/gemini-sources/') ||
     normalized.startsWith('/multi-agent/') ||
     // This nested route retrieves external full text and invokes evidence-grounded generation.
     normalized === '/writing/grounded_generate' ||

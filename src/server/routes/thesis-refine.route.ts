@@ -76,7 +76,7 @@ export function registerThesisRefineRoute(router: Router, getGeminiClient: () =>
 }`;
 
       const response = await ai.models.generateContent({
-        model: (req.body.model || req.body.ragModel || 'gemini-3.8-flash'),
+        model: (req.body.model || req.body.ragModel || 'gemini-2.5-flash'),
         contents: userPrompt,
         config: {
           systemInstruction: systemPrompt,

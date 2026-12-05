@@ -91,8 +91,9 @@ export async function searchKurdishUniversityJournals(query: string, limit = 6):
   };
 
   try {
+    const mailto = 'research@mam-library.org';
     // 1. Primary query: Crossref scoped strictly to the 10 verified Kurdish university journal ISSNs
-    const primaryUrl = `https://api.crossref.org/works?query=${encodeURIComponent(cleanQuery)}&filter=${encodeURIComponent(issnFilter)}&rows=${safeLimit}`;
+    const primaryUrl = `https://api.crossref.org/works?query=${encodeURIComponent(cleanQuery)}&filter=${encodeURIComponent(issnFilter)}&rows=${safeLimit}&mailto=${encodeURIComponent(mailto)}`;
     const res1 = await fetch(primaryUrl, { headers: CROSSREF_HEADERS, signal: AbortSignal.timeout(7000) });
     if (res1.ok) {
       const json1 = (await res1.json().catch(() => ({}))) as { message?: { items?: any[] } };
@@ -100,7 +101,7 @@ export async function searchKurdishUniversityJournals(query: string, limit = 6):
       if (primary.length >= Math.min(3, safeLimit)) return primary.slice(0, safeLimit);
 
       // 2. Fallback broaden: query with Kurdistan/Kurdish academic scope if topic is pure-Kurdish script
-      const fallbackUrl = `https://api.crossref.org/works?query=${encodeURIComponent(`${cleanQuery} kurdistan kurdish university`)}&filter=${encodeURIComponent(issnFilter)}&rows=${safeLimit}`;
+      const fallbackUrl = `https://api.crossref.org/works?query=${encodeURIComponent(`${cleanQuery} kurdistan kurdish university`)}&filter=${encodeURIComponent(issnFilter)}&rows=${safeLimit}&mailto=${encodeURIComponent(mailto)}`;
       const res2 = await fetch(fallbackUrl, { headers: CROSSREF_HEADERS, signal: AbortSignal.timeout(6000) });
       if (res2.ok) {
         const json2 = (await res2.json().catch(() => ({}))) as { message?: { items?: any[] } };
@@ -110,8 +111,8 @@ export async function searchKurdishUniversityJournals(query: string, limit = 6):
       }
       return primary.slice(0, safeLimit);
     }
-  } catch (err) {
-    console.warn('[KurdishAcademicJournals Error]:', err);
+  } catch {
+    return [];
   }
   return [];
 }

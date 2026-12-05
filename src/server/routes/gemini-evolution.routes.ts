@@ -12,6 +12,7 @@ import {
   getResponseText,
   registerGeminiEvolutionMultimodalRoutes
 } from './gemini-evolution-multimodal.routes';
+import { DEFAULT_GEMINI_PRIMARY_MODEL, normalizeGeminiModel } from '../../lib/gemini/gemini-model-config.helper';
 
 export function createGeminiEvolutionRouter(): Router {
   const router = Router();
@@ -333,10 +334,67 @@ export function createGeminiEvolutionRouter(): Router {
     }
   });
 
+  router.post('/generate', async (req, res) => {
+    try {
+      const {
+        prompt,
+        systemInstruction = '',
+        model = DEFAULT_GEMINI_PRIMARY_MODEL,
+        temperature,
+        thinkingTokens = 0,
+        maxOutputTokens = 8192
+      } = req.body ?? {};
+
+      if (typeof prompt !== 'string' || !prompt.trim()) {
+        res.status(400).json({ success: false, error: 'دەقی داواکراو (prompt) پێویستە.' });
+        return;
+      }
+
+      const safeModel = normalizeGeminiModel(String(model || ''));
+      try {
+        const coreEngine = GeminiCoreEngine.getInstance();
+        const result = await coreEngine.generate({
+          mode: Number(thinkingTokens) > 0 ? 'deep_thinking' : 'fast_critic',
+          model: safeModel,
+          systemInstruction: String(systemInstruction || ''),
+          prompt,
+          temperature: temperature !== undefined ? Number(temperature) : undefined,
+          thinkingBudget: Number(thinkingTokens) > 0 ? Number(thinkingTokens) : undefined,
+          maxOutputTokens: Number(maxOutputTokens) || 8192
+        });
+        const text = getResponseText(result);
+        if (!text.trim()) throw new Error('Gemini بەتاڵ وەڵامی دایەوە.');
+        res.json({ success: true, text, content: text, result: text });
+        return;
+      } catch {
+        const ai = getGeminiClient();
+        const config: Record<string, unknown> = {
+          maxOutputTokens: Number(maxOutputTokens) || 8192
+        };
+        if (systemInstruction) config['systemInstruction'] = String(systemInstruction);
+        if (temperature !== undefined && Number.isFinite(Number(temperature))) {
+          config['temperature'] = Number(temperature);
+        }
+        const response = await ai.models.generateContent({
+          model: safeModel,
+          contents: prompt,
+          config
+        });
+        const text = response.text?.trim() || '';
+        if (!text) throw new Error('Gemini بەتاڵ وەڵامی دایەوە.');
+        res.json({ success: true, text, content: text, result: text });
+      }
+    } catch (err: unknown) {
+      const failure = getWritingFailure(err);
+      console.error(`[Gemini generate] ${failure.code} (${failure.status})`);
+      res.status(failure.status).json({ success: false, code: failure.code, error: failure.message });
+    }
+  });
+
   router.post('/stream', async (req, res) => {
     try {
-      const { prompt, systemInstruction = '', model = 'gemini-3.8-flash' } = req.body;
-      if (!prompt) {
+      const { prompt, systemInstruction = '', model = DEFAULT_GEMINI_PRIMARY_MODEL } = req.body ?? {};
+      if (typeof prompt !== 'string' || !prompt.trim()) {
         res.status(400).json({ success: false, error: 'دەقی داواکراو پێویستە.' });
         return;
       }
@@ -344,28 +402,51 @@ export function createGeminiEvolutionRouter(): Router {
       res.setHeader('Content-Type', 'text/event-stream');
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders();
 
-      const ai = getGeminiClient();
-      const responseStream = await ai.models.generateContentStream({
-        model,
-        contents: prompt,
-        config: systemInstruction ? { systemInstruction } : undefined
-      });
-
-      for await (const chunk of responseStream) {
-        if (chunk.text) {
-          res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
+      const targetModel = normalizeGeminiModel(String(model || ''));
+      try {
+        const ai = getGeminiClient();
+        const responseStream = await ai.models.generateContentStream({
+          model: targetModel,
+          contents: prompt,
+          config: systemInstruction ? { systemInstruction: String(systemInstruction) } : undefined
+        });
+        for await (const chunk of responseStream) {
+          if (chunk.text && !res.destroyed && !res.writableEnded) {
+            res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
+          }
         }
+      } catch {
+        const coreEngine = GeminiCoreEngine.getInstance();
+        await coreEngine.generateStream(
+          {
+            mode: 'fast_critic',
+            model: targetModel,
+            systemInstruction: String(systemInstruction || ''),
+            prompt
+          },
+          {
+            onTextChunk: (delta) => {
+              if (delta && !res.destroyed && !res.writableEnded) {
+                res.write(`data: ${JSON.stringify({ text: delta })}\n\n`);
+              }
+            }
+          }
+        );
       }
 
-      res.write('data: [DONE]\n\n');
-      res.end();
-    } catch (err: any) {
-      console.error('Gemini stream error:', err);
+      if (!res.destroyed && !res.writableEnded) {
+        res.write('data: [DONE]\n\n');
+        res.end();
+      }
+    } catch (err: unknown) {
+      const failure = getWritingFailure(err);
+      console.error('Gemini stream error:', failure.code, failure.message);
       if (!res.headersSent) {
-        res.status(500).json({ success: false, error: err?.message || 'Streaming failed' });
-      } else {
-        res.write(`data: ${JSON.stringify({ error: err?.message || 'Streaming failed' })}\n\n`);
+        res.status(failure.status).json({ success: false, code: failure.code, error: failure.message });
+      } else if (!res.destroyed && !res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ error: failure.message })}\n\n`);
         res.end();
       }
     }

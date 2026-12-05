@@ -88,7 +88,7 @@ export function createAcademicSearchIntegrationsRouter(
       if (containsKurdish) {
         try {
           const translationResponse = await ai.models.generateContent({
-            model: 'gemini-3.8-flash',
+            model: 'gemini-2.5-flash',
             contents: `Translate this Kurdish academic concept into a brief English search query: "${searchQuery}"`,
             config: { temperature: 0.1 }
           });
@@ -141,7 +141,7 @@ ${JSON.stringify(s2Results)}
 تەنها تۆمارەکانی سەرەوە بۆ پۆلێنکردن بەکاربهێنە.`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           systemInstruction: systemPrompt,

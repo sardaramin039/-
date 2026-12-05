@@ -54,7 +54,7 @@ export function registerGeminiEvolutionMultimodalRoutes(router: Router): void {
       }
       const ai = getGeminiClient();
       const response = await ai.models.embedContent({
-        model: 'gemini-embedding-2-preview',
+        model: 'gemini-embedding-2',
         contents: text,
         config: { outputDimensionality: 768 }
       });
@@ -143,7 +143,7 @@ export function registerGeminiEvolutionMultimodalRoutes(router: Router): void {
       }
       const ai = getGeminiClient();
       const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         contents: [
           {
             role: 'user',
@@ -189,7 +189,7 @@ ${academicContext ? `پاشخانی بەشەکە: ${academicContext}` : ''}
 
       const ai = getGeminiClient();
       const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         contents: [
           {
             role: 'user',

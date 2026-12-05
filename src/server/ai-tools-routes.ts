@@ -18,37 +18,12 @@ import {
 } from '../helpers/academic-integrations';
 import { z } from 'zod';
 
-interface OpenAiOrPerplexityResponse {
-  choices?: {
-    message?: {
-      content?: string;
-    };
-  }[];
-}
-
-interface OpenAiResponsesResponse {
-  output_text?: string;
-  output?: {
-    type?: string;
-    content?: {
-      type?: string;
-      text?: string;
-    }[];
-  }[];
-}
-
-interface ClaudeResponse {
-  content?: {
-    text?: string;
-  }[];
-}
-
 const executeSchema = z.object({
   toolId: z.string().trim().min(1).max(120),
   inputText: z.string().trim().min(1).max(250_000),
   options: z.object({
     toneVariant: z.enum(['formal_academic', 'critical', 'analytical', 'persuasive']).optional(),
-    provider: z.enum(['auto', 'gemini', 'openai', 'claude', 'anthropic', 'perplexity', 'pplx']).optional(),
+    provider: z.enum(['auto', 'gemini']).optional(),
     model: z.string().trim().min(1).max(120).optional(),
     discipline: z.string().trim().max(120).optional(),
     academicLevel: z.string().trim().max(120).optional(),
@@ -58,27 +33,14 @@ const executeSchema = z.object({
   }).optional(),
 }).strict();
 
-function resolveProviderModel(
-  provider: 'gemini' | 'openai' | 'claude' | 'perplexity',
-  requestedModel: string | undefined
-): string {
-  const config = apiConfigService.getProviderConfig(provider);
+function resolveGeminiModel(requestedModel: string | undefined): string {
+  const config = apiConfigService.getProviderConfig('gemini');
   const model = requestedModel?.trim();
   if (model && config.supportedModels.includes(model)) {
     return model;
   }
   return config.defaultModel;
 }
-
-const fetchWithTimeout = async (url: string, init: RequestInit, timeoutMs = 45_000): Promise<globalThis.Response> => {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timeout);
-  }
-};
 
 async function executeDirectIntegration(toolId: string, inputText: string): Promise<unknown | null> {
   const query = inputText.trim();
@@ -170,120 +132,16 @@ export function createAiToolsRouter(getGeminiClient: () => GoogleGenAI): Router 
       }
 
       const userPrompt = buildUserPromptForTool(toolId, inputText, options);
-      const provider = (options?.provider || 'auto').toLowerCase();
-
-      let outputText = '';
-
-      // Perplexity AI provider execution (explicit only; auto prefers the primary Gemini provider).
-      if (provider === 'perplexity' || provider === 'pplx') {
-        apiConfigService.validateProvider('perplexity');
-        const apiKey = apiConfigService.getApiKey('perplexity')!;
-        const config = apiConfigService.getProviderConfig('perplexity');
-        const modelName = resolveProviderModel('perplexity', options?.model);
-
-        const pRes = await fetchWithTimeout(`${config.baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`
-          },
-          body: JSON.stringify({
-            model: modelName,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userPrompt }
-            ]
-          })
-        });
-
-        if (!pRes.ok) {
-          const errText = await pRes.text();
-          throw new Error(`پەیوەندی بە Perplexity AI سەرکەوتوو نەبوو (${pRes.status}): ${errText}`);
+      const client = getGeminiClient();
+      const response = await client.models.generateContent({
+        model: resolveGeminiModel(options?.model),
+        contents: userPrompt,
+        config: {
+          systemInstruction: systemPrompt,
+          temperature: 0.3,
         }
-
-        const pData = (await pRes.json()) as OpenAiOrPerplexityResponse;
-        outputText = pData.choices?.[0]?.message?.content || 'هیچ وەڵامێک لە Perplexity AI سەرچاوە نەگرت.';
-
-      // OpenAI provider execution
-      } else if (provider === 'openai' || (provider === 'auto' && !process.env['GEMINI_API_KEY'] && process.env['OPENAI_API_KEY'])) {
-        apiConfigService.validateProvider('openai');
-        const apiKey = apiConfigService.getApiKey('openai')!;
-        const config = apiConfigService.getProviderConfig('openai');
-        const modelName = resolveProviderModel('openai', options?.model);
-
-        const openAiRes = await fetchWithTimeout(`${config.baseUrl}/responses`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`
-          },
-          body: JSON.stringify({
-            model: modelName,
-            instructions: systemPrompt,
-            input: userPrompt,
-            max_output_tokens: 4096
-          })
-        });
-
-        if (!openAiRes.ok) {
-          const errText = await openAiRes.text();
-          throw new Error(`پەیوەندی بە OpenAI Responses API سەرکەوتوو نەبوو (${openAiRes.status}): ${errText}`);
-        }
-
-        const openAiData = (await openAiRes.json()) as OpenAiResponsesResponse;
-        outputText = openAiData.output_text
-          || openAiData.output
-            ?.flatMap(item => item.content || [])
-            .filter(item => item.type === 'output_text' && typeof item.text === 'string')
-            .map(item => item.text || '')
-            .join('')
-          || 'هیچ وەڵامێک لە OpenAI وەرنەگیرا.';
-
-      // Anthropic / Claude provider execution
-      } else if (provider === 'claude' || provider === 'anthropic' || (provider === 'auto' && !process.env['GEMINI_API_KEY'] && !process.env['OPENAI_API_KEY'] && (process.env['ANTHROPIC_API_KEY'] || process.env['CLAUDE_API_KEY']))) {
-        apiConfigService.validateProvider('claude');
-        const apiKey = apiConfigService.getApiKey('claude')!;
-        const config = apiConfigService.getProviderConfig('claude');
-        const modelName = resolveProviderModel('claude', options?.model);
-
-        const claudeRes = await fetchWithTimeout(`${config.baseUrl}/messages`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01'
-          },
-          body: JSON.stringify({
-            model: modelName,
-            system: systemPrompt,
-            messages: [
-              { role: 'user', content: userPrompt }
-            ],
-            max_tokens: 4096
-          })
-        });
-
-        if (!claudeRes.ok) {
-          const errText = await claudeRes.text();
-          throw new Error(`پەیوەندی بە Claude/Anthropic سەرکەوتوو نەبوو (${claudeRes.status}): ${errText}`);
-        }
-
-        const claudeData = (await claudeRes.json()) as ClaudeResponse;
-        outputText = claudeData.content?.[0]?.text || 'هیچ وەڵامێک لە Claude سەرچاوە نەگرت.';
-
-      // Gemini provider execution (primary auto provider)
-      } else if (provider === 'auto' || provider === 'gemini') {
-        const client = getGeminiClient();
-        const response = await client.models.generateContent({
-          model: resolveProviderModel('gemini', options?.model),
-          contents: userPrompt,
-          config: {
-            systemInstruction: systemPrompt,
-            temperature: 0.3,
-          }
-        });
-        outputText = response.text || 'هیچ وەڵامێک بەرهەم نەهات.';
-      }
+      });
+      const outputText = response.text || 'هیچ وەڵامێک بەرهەم نەهات.';
 
       centralizedPromptsManager.recordABMetric(selectedVariant, Date.now() - startTime, true);
 
@@ -291,13 +149,14 @@ export function createAiToolsRouter(getGeminiClient: () => GoogleGenAI): Router 
         success: true,
         toolId,
         variantUsed: selectedVariant,
+        provider: 'gemini',
         output: outputText
       });
 
     } catch (err: unknown) {
       centralizedPromptsManager.recordABMetric(selectedVariant, Date.now() - startTime, false);
       console.warn('AI Tools execution error (triggering dynamic academic fallback):', err);
-      
+
       const { toolId, inputText, options } = req.body || {};
       const fallbackOutput = generateDynamicAcademicFallback({
         toolId,

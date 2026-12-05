@@ -446,7 +446,7 @@ export class MultiAgentOrchestratorService {
 
     observabilityService.logEvent({
       endpoint: '/api/platform/multi-agent-orchestrate',
-      modelUsed: 'gemini-3.8-flash',
+      modelUsed: 'gemini-2.5-flash',
       latencyMs: Date.now() - startTime,
       tokensPrompt: null,
       tokensCompletion: null,

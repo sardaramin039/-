@@ -47,7 +47,7 @@ export function getResponseText(value: unknown): string {
 export function registerGeminiAuxiliaryRoutes(router: Router): void {
   router.post('/stream', async (req, res) => {
     try {
-      const { prompt, systemInstruction = '', model = 'gemini-3.8-flash' } = req.body;
+      const { prompt, systemInstruction = '', model = 'gemini-2.5-flash' } = req.body;
       if (!prompt) {
         res.status(400).json({ success: false, error: 'دەقی داواکراو پێویستە.' });
         return;
@@ -179,7 +179,7 @@ export function registerGeminiAuxiliaryRoutes(router: Router): void {
       }
       const ai = getGeminiClient();
       const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         contents: [
           {
             role: 'user',
@@ -224,7 +224,7 @@ ${academicContext ? `پاشخانی بەشەکە: ${academicContext}` : ''}
 
       const ai = getGeminiClient();
       const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         contents: [
           {
             role: 'user',

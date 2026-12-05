@@ -19,7 +19,7 @@ import { createThesisWritingRouter } from './server/routes/thesis-writing.routes
 import { createResearchAnalysisRouter } from './server/routes/research-analysis.routes';
 import { createEvaluationReviewRouter } from './server/routes/evaluation-review.routes';
 import { createAcademicSearchIntegrationsRouter } from './server/routes/academic-search-integrations.routes';
-import { createChatGptAcademicSourcesRouter } from './server/routes/academic-source-chatgpt.routes';
+import { createGeminiAcademicSourcesRouter } from './server/routes/gemini-sources.routes';
 import { createAdvancedAcademicToolsRouter } from './server/routes/advanced-academic-tools.routes';
 import { createAcademicPlatformRouter } from './server/routes/academic-platform.routes';
 import { createEvidenceIntelligenceRouter } from './server/routes/evidence-intelligence.routes';
@@ -111,7 +111,7 @@ app.use('/api', createResearchAnalysisRouter(getGeminiClient));
 app.use('/api', createPlagiarismRouter(getGeminiClient));
 app.use('/api', createEvaluationReviewRouter(getGeminiClient));
 app.use('/api', createAcademicSearchIntegrationsRouter(getGeminiClient));
-app.use('/api/chatgpt-sources', optionalAuth, createChatGptAcademicSourcesRouter());
+app.use('/api/gemini-sources', optionalAuth, createGeminiAcademicSourcesRouter());
 app.use('/api', createAdvancedAcademicToolsRouter(getGeminiClient));
 app.use('/api/platform', createAcademicPlatformRouter(getGeminiClient));
 app.use('/api/writing', optionalAuth, createEvidenceIntelligenceRouter(getGeminiClient));
@@ -119,6 +119,8 @@ app.use('/api/rag', createRagRouter(getGeminiClient));
 app.use('/api', createRagExtractRouter(getGeminiClient));
 app.use('/api/multi-agent', optionalAuth, createMultiAgentRouter(getGeminiClient));
 app.use('/api/usage', createUsageQuotaRouter());
+app.use('/api/gemini/generate', geminiApiKeyCheckMiddleware);
+app.use('/api/gemini/stream', geminiApiKeyCheckMiddleware);
 app.use('/api/gemini/write-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
 app.use('/api/gemini/stream-subsection', usageQuotaWriteMiddleware, geminiApiKeyCheckMiddleware);
 app.use('/api/gemini/verify-draft', geminiApiKeyCheckMiddleware);
@@ -183,6 +185,17 @@ app.use((req, res, next) => {
 /**
  * Start the server if this module is the main entry point, or it is ran via PM2.
  */
+server.on('upgrade', (req, socket, head) => {
+  const pathname = (req.url || '').split('?')[0];
+  if (pathname === '/api/live' || pathname === '/api/gemini-live' || pathname === '/live') {
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+    return;
+  }
+  socket.destroy();
+});
+
 if (isMainModule(import.meta.url) || process.env['pm_id']) {
   const port = process.env['PORT'] || 3000;
   server.listen(port, () => {

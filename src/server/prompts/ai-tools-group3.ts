@@ -85,10 +85,10 @@ export function buildGroup3Prompt(toolId: string, text: string, styleOption: str
       return `[TOOL 148: TEAM ADMIN DASHBOARD]\nTeam Setup / Email: "${text}"\nInstructions:\n1. Generate team administration matrix: user roles (Owner, Admin, Member, Reviewer), activity logs, and quota limits.`;
 
     case 'ai_model_manager':
-      return `[TOOL 149: MULTI-MODEL MANAGER]\nModel Preference: "${text}"\nInstructions:\n1. Configure model routing strategy between Gemini 1.5 Pro/Flash, GPT-4o, and Claude 3.5 Sonnet based on task complexity.`;
+      return `[TOOL 149: GEMINI MODEL ROUTING MANAGER]\nModel Preference: "${text}"\nInstructions:\n1. Configure Gemini-exclusive model routing strategy across Gemini 2.5 Pro, Gemini 2.5 Flash, and Gemini 3.1 Flash Lite based on academic task complexity.`;
 
     case 'local_ai_support':
-      return `[TOOL 150: LOCAL AI INTEGRATION (OLLAMA & LM STUDIO)]\nLocal Model Setup: "${text}"\nInstructions:\n1. Generate Ollama / LM Studio local API configuration (localhost:11434), context parameters, and offline fallback strategy.`;
+      return `[TOOL 150: SERVER-SIDE GEMINI CACHE & OFFLINE FALLBACK]\nConfiguration Setup: "${text}"\nInstructions:\n1. Generate server-side Gemini context caching parameters, deterministic offline scholarly fallback rules, and resilient retry policies.`;
 
     case 'mcp_support':
       return `[TOOL 151: MCP PROTOCOL SUPPORT]\nMCP Context Query: "${text}"\nInstructions:\n1. Format Model Context Protocol (MCP) server integration JSON-RPC request and resource schema.`;

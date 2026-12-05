@@ -16,19 +16,19 @@ export class AiModelRouterService {
     if (taskType === 'reasoning') {
       return {
         taskType: 'reasoning',
-        selectedModelName: 'gemini-3.8-flash',
+        selectedModelName: 'gemini-2.5-flash',
         thinkingBudgetTokens: 2048,
         temperature: 0.2,
-        kurdishReason: 'کەڵک وەرگرتن لە مۆدێلی فرەمۆدێلی پێشەنگی شیکاریی زانستی و لۆژیکی قووڵ (Gemini 3.8 Flash).'
+        kurdishReason: 'کەڵک وەرگرتن لە مۆدێلی فرەمۆدێلی پێشەنگی شیکاریی زانستی و لۆژیکی قووڵ (Gemini 2.5 Flash).'
       };
     }
 
     if (taskType === 'long_context' || textLength > 15000) {
       return {
         taskType: 'long_context',
-        selectedModelName: 'gemini-3.8-flash',
+        selectedModelName: 'gemini-2.5-flash',
         temperature: 0.1,
-        kurdishReason: 'کەڵک وەرگرتن لە پەنجەرەی پێشکەوتووی ملیۆن تۆکێنی Gemini 3.8 Flash بۆ بەڵگەنامە گەورەکان.'
+        kurdishReason: 'کەڵک وەرگرتن لە پەنجەرەی پێشکەوتووی ملیۆن تۆکێنی Gemini 2.5 Flash بۆ بەڵگەنامە گەورەکان.'
       };
     }
 
@@ -43,9 +43,9 @@ export class AiModelRouterService {
 
     return {
       taskType: 'fast',
-      selectedModelName: 'gemini-3.8-flash',
+      selectedModelName: 'gemini-2.5-flash',
       temperature: 0.3,
-      kurdishReason: 'کەڵک وەرگرتن لە پێشەنگترین و خێراترین مۆدێلی وەڵامدانەوە (Gemini 3.8 Flash).'
+      kurdishReason: 'کەڵک وەرگرتن لە پێشەنگترین و خێراترین مۆدێلی وەڵامدانەوە (Gemini 2.5 Flash).'
     };
   }
 }

@@ -40,11 +40,11 @@ export interface OrganizeReferencesResult {
 @Injectable({
   providedIn: 'root'
 })
-export class ChatGptSourcesService {
+export class GeminiSourcesService {
   private http = inject(HttpClient);
 
   /**
-   * دۆزینەوەی سەرچاوە زانستییە پێشەنگەکان لەڕێگەی ChatGPT
+   * دۆزینەوەی سەرچاوە زانستییە پێشەنگەکان لەڕێگەی Google Gemini
    */
   public async discoverSources(
     query: string,
@@ -53,7 +53,7 @@ export class ChatGptSourcesService {
     timeframe = 'نوێترین توێژینەوەکان'
   ): Promise<DiscoverSourcesResult> {
     return firstValueFrom(
-      this.http.post<DiscoverSourcesResult>('/api/chatgpt-sources/discover-sources', {
+      this.http.post<DiscoverSourcesResult>('/api/gemini-sources/discover-sources', {
         query,
         discipline,
         limit,
@@ -63,7 +63,7 @@ export class ChatGptSourcesService {
   }
 
   /**
-   * ڕێکخستن و پۆلێنکردنی سەرچاوەکان بەپێی شێوازە نێودەوڵەتییەکان
+   * ڕێکخستن و پۆلێنکردنی سەرچاوەکان بەپێی شێوازە نێودەوڵەتییەکان بە Gemini
    */
   public async organizeReferences(
     topic: string,
@@ -72,7 +72,7 @@ export class ChatGptSourcesService {
     discipline = 'گشتی'
   ): Promise<OrganizeReferencesResult> {
     return firstValueFrom(
-      this.http.post<OrganizeReferencesResult>('/api/chatgpt-sources/organize-references', {
+      this.http.post<OrganizeReferencesResult>('/api/gemini-sources/organize-references', {
         topic,
         rawReferences,
         citationStyle,
@@ -83,11 +83,11 @@ export class ChatGptSourcesService {
   }
 
   /**
-   * پشکنینی کارایی و ئامادەیی مۆدیوڵی ChatGPT
+   * پشکنینی کارایی و ئامادەیی مۆدیوڵی Gemini
    */
   public async checkStatus(): Promise<{ service: string; isConfigured: boolean; model: string }> {
     return firstValueFrom(
-      this.http.get<{ service: string; isConfigured: boolean; model: string }>('/api/chatgpt-sources/status')
+      this.http.get<{ service: string; isConfigured: boolean; model: string }>('/api/gemini-sources/status')
     );
   }
 }

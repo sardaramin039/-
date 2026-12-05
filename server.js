@@ -210,8 +210,19 @@ const server = http.createServer((req, res) => {
   if (
     req.url &&
     (req.url.startsWith('/api/gemini/') ||
+      req.url.startsWith('/api/gemini-sources/') ||
+      req.url.startsWith('/api/ai-tools/') ||
+      req.url.startsWith('/api/external-integrations/') ||
       req.url.startsWith('/api/rag/') ||
       req.url.startsWith('/api/generate_embedding') ||
+      req.url.startsWith('/api/generate_chapter') ||
+      req.url.startsWith('/api/simulate_viva') ||
+      req.url.startsWith('/api/elite_academic_assessment') ||
+      req.url.startsWith('/api/harvard_academic_review') ||
+      req.url.startsWith('/api/library') ||
+      req.url.startsWith('/api/multi-agent/') ||
+      req.url.startsWith('/api/platform/') ||
+      req.url.startsWith('/api/writing/') ||
       req.url.startsWith('/api/usage/') ||
       req.url.startsWith('/api/workspace') ||
       req.url.startsWith('/api/plagiarism_check') ||
@@ -306,11 +317,16 @@ const server = http.createServer((req, res) => {
 });
 
 server.on('upgrade', (req, socket, head) => {
-  if (!hasAngular || !ngReady) {
+  const pathname = (req.url || '').split('?')[0];
+  const isLiveSocket = pathname === '/api/live' || pathname === '/api/gemini-live' || pathname === '/live';
+  const targetPort = isLiveSocket ? API_PORT : NG_PORT;
+  const targetReady = isLiveSocket ? (hasLocalApi && apiReady) : (hasAngular && ngReady);
+
+  if (!targetReady) {
     socket.destroy();
     return;
   }
-  const proxySock = net.connect(NG_PORT, '127.0.0.1', () => {
+  const proxySock = net.connect(targetPort, '127.0.0.1', () => {
     proxySock.write(
       `${req.method} ${req.url} HTTP/${req.httpVersion}\r\n` +
       Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n') +

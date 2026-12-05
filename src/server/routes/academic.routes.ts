@@ -66,7 +66,7 @@ export function createAcademicRouter(getGeminiClient: () => GoogleGenAI): Router
       const fullSystemPrompt = `${SYSTEM_PROMPT_REFINE}\n\n${libraryPrompt}`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         contents: [userPrompt],
         config: {
           systemInstruction: fullSystemPrompt,
@@ -254,7 +254,7 @@ ${JSON.stringify(sourceContext, null, 2)}
 }`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           responseMimeType: 'application/json',

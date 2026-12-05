@@ -102,7 +102,7 @@ export class AcademicAgentsService {
       // never as an unhandled error or a fabricated successful analysis.
       const client = this.getClient();
       const response = await client.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         contents: [
           {
             role: 'user',

@@ -1,7 +1,4 @@
-import { createHash } from 'node:crypto';
 import { Router, Request, Response, NextFunction } from 'express';
-import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb } from '../../lib/firebase-admin';
 import type { AuthRequest } from '../../middleware/auth';
 
 export interface QuotaSnapshot {
@@ -17,13 +14,10 @@ export interface QuotaSnapshot {
 interface QuotaBucket {
   dateUtc: string;
   usedWords: number;
-  hydratedFromStore: boolean;
 }
 
 const MAX_TRACKED_SUBJECTS = 10_000;
 const SESSION_HEADER_RE = /^[A-Za-z0-9_-]{8,64}$/;
-const FIRESTORE_TIMEOUT_MS = 1_500;
-const FIRESTORE_BACKOFF_MS = 5 * 60_000;
 
 const parseLimit = (raw: string | undefined, fallback: number) => {
   const n = Number(raw);
@@ -40,35 +34,8 @@ const countWords = (text: string) => {
   return trimmed ? trimmed.split(/\s+/).filter(Boolean).length : 0;
 };
 
-const toQuotaDocId = (dateUtc: string, key: string) =>
-  `${dateUtc}_${createHash('sha256').update(key).digest('hex').slice(0, 32)}`;
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('firestore-timeout')), ms);
-    promise.then(
-      (val) => { clearTimeout(timer); resolve(val); },
-      (err) => { clearTimeout(timer); reject(err); }
-    );
-  });
-}
-
 class UsageQuotaService {
   private readonly buckets = new Map<string, QuotaBucket>();
-  private firestoreUnavailableUntil = 0;
-
-  private canUseFirestore(): boolean {
-    return Date.now() >= this.firestoreUnavailableUntil;
-  }
-
-  private markFirestoreUnavailable(err: unknown): void {
-    const firstDrop = this.canUseFirestore();
-    this.firestoreUnavailableUntil = Date.now() + FIRESTORE_BACKOFF_MS;
-    if (firstDrop) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.warn('[UsageQuota] Firestore unavailable, using bounded in-memory fallback:', msg);
-    }
-  }
 
   resolveSubject(req: Request): { key: string; scope: 'user' | 'session'; limit: number } {
     const uid = typeof (req as AuthRequest).user?.uid === 'string' ? (req as AuthRequest).user!.uid.trim() : '';
@@ -113,32 +80,8 @@ class UsageQuotaService {
     const { key, scope, limit } = this.resolveSubject(req);
     const { dateUtc, resetAt } = getUtcDateInfo();
     const existing = this.buckets.get(key);
-    if (existing && existing.dateUtc === dateUtc && existing.hydratedFromStore) {
-      return this.buildSnapshot(scope, dateUtc, resetAt, existing.usedWords, limit, this.canUseFirestore() ? 'firestore' : 'memory');
-    }
-
-    let usedWords = existing && existing.dateUtc === dateUtc ? existing.usedWords : 0;
-    let persistence: 'firestore' | 'memory' = 'memory';
-
-    if (this.canUseFirestore()) {
-      try {
-        const docRef = adminDb.collection('usage_quotas').doc(toQuotaDocId(dateUtc, key));
-        const snap = await withTimeout(docRef.get(), FIRESTORE_TIMEOUT_MS);
-        persistence = 'firestore';
-        if (snap.exists) {
-          const remoteWords = Number(snap.data()?.['usedWords']);
-          if (Number.isFinite(remoteWords) && remoteWords >= 0) {
-            usedWords = Math.max(usedWords, Math.floor(remoteWords));
-          }
-        }
-        this.pruneIfNeeded(dateUtc);
-        this.buckets.set(key, { dateUtc, usedWords, hydratedFromStore: true });
-      } catch (err) {
-        this.markFirestoreUnavailable(err);
-      }
-    }
-
-    return this.buildSnapshot(scope, dateUtc, resetAt, usedWords, limit, persistence);
+    const usedWords = existing && existing.dateUtc === dateUtc ? existing.usedWords : 0;
+    return this.buildSnapshot(scope, dateUtc, resetAt, usedWords, limit, 'memory');
   }
 
   recordWords(req: Request, words: number): QuotaSnapshot {
@@ -150,26 +93,9 @@ class UsageQuotaService {
     const existing = this.buckets.get(key);
     const prevWords = existing && existing.dateUtc === dateUtc ? existing.usedWords : 0;
     const usedWords = prevWords + delta;
-    this.buckets.set(key, { dateUtc, usedWords, hydratedFromStore: existing?.hydratedFromStore ?? false });
+    this.buckets.set(key, { dateUtc, usedWords });
 
-    if (delta > 0 && this.canUseFirestore()) {
-      const docRef = adminDb.collection('usage_quotas').doc(toQuotaDocId(dateUtc, key));
-      void withTimeout(
-        docRef.set(
-          {
-            scope,
-            dateUtc,
-            dailyLimitWords: limit,
-            usedWords: FieldValue.increment(delta),
-            updatedAt: new Date().toISOString()
-          },
-          { merge: true }
-        ),
-        FIRESTORE_TIMEOUT_MS
-      ).catch((err) => this.markFirestoreUnavailable(err));
-    }
-
-    return this.buildSnapshot(scope, dateUtc, resetAt, usedWords, limit, this.canUseFirestore() ? 'firestore' : 'memory');
+    return this.buildSnapshot(scope, dateUtc, resetAt, usedWords, limit, 'memory');
   }
 }
 

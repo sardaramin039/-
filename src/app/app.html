@@ -32,7 +32,7 @@
       <button type="button" (click)="viewMode.set('writing')" aria-label="چوونە ناو بەشی نوسین"
               class="min-h-[48px] max-w-full inline-flex items-center justify-center gap-2 sm:gap-3 px-5 sm:px-8 py-3.5 rounded-full bg-slate-900/80 hover:bg-emerald-800 backdrop-blur-md border border-emerald-400/40 text-emerald-200 text-xs sm:text-sm font-bold shadow-xl transition-all">
         <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
-        <span class="truncate">چوونە ناو بەشی نوسین ({{ apiKeysList().length }} کلیل ئامادەیە)</span>
+        <span class="truncate">چوونە ناو بەشی نوسین ({{ serverGeminiConfigured() ? 'خزمەتگوزاریی سێرڤەر ئامادەیە' : 'ڕوکاری نووسین' }})</span>
         <span class="material-icons text-base shrink-0">arrow_back</span>
       </button>
     </div>
@@ -74,9 +74,9 @@
           </button>
         }
         @if (!isProductionMode) {
-          <button type="button" (click)="isSettingsOpen.set(true)" aria-label="ڕێکخستنی کلیلی ناوخۆیی"
+          <button type="button" (click)="isSettingsOpen.set(true)" aria-label="بارودۆخی سێرڤەری Gemini"
                   class="min-h-[34px] text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">
-            Dev Keys: {{ apiKeysList().length }}
+            Server AI: {{ serverKeyCount() }}
           </button>
         }
       </div>
@@ -489,7 +489,7 @@
 
 <!-- MODULARIZED STANDALONE MODALS -->
 @if (inspectedPart(); as part) { <app-part-inspector-modal [projectId]="currentProjectId()" [part]="part" [critiqueReport]="activeCritique()" [isCritiquing]="isCritiquingPart()" [isRevising]="isRevisingPart()" (runCritique)="runPartCritique($event)" (applySurgicalRevision)="applyPartSurgicalRevision($event)" (renumberAllFootnotes)="renumberAllManuscriptFootnotes()" (contentChanged)="saveBookToIdb()" (closeModal)="inspectedPart.set(null); activeCritique.set(null)" /> }
-@if (isSettingsOpen()) { <app-settings-modal [apiKeysCount]="apiKeysList().length" [selectedModel]="selectedModel()" [rawKeysInput]="rawKeysInput()" [keyTestStatus]="keyTestStatus()" [isTestingKey]="isTestingKey()" [isDownloadingCodebasePdf]="isDownloadingCodebasePdf()" [codebaseDownloadStatus]="codebaseDownloadStatus()" [isProductionMode]="isProductionMode" (selectedModelChange)="selectedModel.set($event)" (rawKeysInputChange)="rawKeysInput.set($event)" (downloadCodebasePdf)="downloadCodebasePdf($event)" (testKey)="testApiKeyNow()" (saveSettings)="saveSettings()" (closeModal)="isSettingsOpen.set(false)" /> }
+@if (isSettingsOpen()) { <app-settings-modal [apiKeysCount]="serverKeyCount()" [serverConfigured]="serverGeminiConfigured()" [selectedModel]="selectedModel()" [keyTestStatus]="keyTestStatus()" [isTestingKey]="isTestingKey()" [isDownloadingCodebasePdf]="isDownloadingCodebasePdf()" [codebaseDownloadStatus]="codebaseDownloadStatus()" [isProductionMode]="isProductionMode" (selectedModelChange)="selectedModel.set($event)" (downloadCodebasePdf)="downloadCodebasePdf($event)" (testKey)="testApiKeyNow()" (saveSettings)="saveSettings()" (closeModal)="isSettingsOpen.set(false)" /> }
 @if (activeToolModal(); as tool) { <app-unified-suite-modal [tool]="tool" [parts]="parts()" [ragDocuments]="ragDocuments()" [isIngestingRag]="isIngestingRag()" [ragStatusMessage]="ragStatusMessage()" [toolOutputText]="toolOutputText()" [glossaryEntries]="glossary.entries()" (libraryFileSelected)="handleFileUpload($event, 'library')" (removeDocument)="removeRagDocument($event)" (clearAllSources)="clearAllRagSources()" (addGlossaryTerm)="glossary.upsertTerm($event.kurdish, $event.foreign, true)" (toggleGlossaryLock)="glossary.toggleLock($event)" (removeGlossaryTerm)="glossary.removeTerm($event)" (extractGlossaryFromChapters)="extractGlossaryFromAllChapters()" (generateAiGlossary)="runAiFourLangGlossary()" (closeModal)="activeToolModal.set(null)" /> }
 @if (isArchiveOpen()) { <app-archive-modal [savedBooks]="savedBooksArchive()" (startNewProject)="startNewBookProject()" (openBook)="openBookFromArchive($event)" (deleteBook)="deleteBookFromArchive($event)" (closeModal)="isArchiveOpen.set(false)" /> }
 @if (isAccountModalOpen()) { <app-account-auth-modal [isSignedIn]="cloudSync.isSignedIn()" [isEmailVerified]="cloudSync.isEmailVerified()" [userEmail]="cloudSync.userEmail()" [authLoading]="cloudSync.authLoading()" [authError]="cloudSync.authError()" [authNotice]="cloudSync.authNotice()" [syncStatus]="cloudSync.syncStatus()" [syncMessage]="cloudSync.syncMessage()" [lastSyncedAt]="cloudSync.lastSyncedAt()" [cloudRevision]="cloudSync.cloudRevision()" [hasConflict]="cloudSync.syncStatus() === 'conflict'" [quota]="cloudSync.quota()" (signInSubmitted)="handleAccountSignIn($event)" (signUpSubmitted)="handleAccountSignUp($event)" (resendVerification)="cloudSync.resendVerificationEmail()" (refreshVerification)="cloudSync.refreshVerificationStatus()" (syncPush)="syncActiveProjectToCloud(false)" (syncPull)="pullProjectFromCloud()" (acceptCloudConflict)="acceptCloudConflict()" (forcePushConflict)="syncActiveProjectToCloud(true)" (signOutRequested)="cloudSync.signOutAccount()" (closeModal)="isAccountModalOpen.set(false)" /> }

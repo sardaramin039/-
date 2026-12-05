@@ -15,6 +15,7 @@ export class GeminiLiveClientService {
   public isRecording = signal<boolean>(false);
   public isModelSpeaking = signal<boolean>(false);
   public lastTranscript = signal<string>('');
+  public lastError = signal<string | null>(null);
 
   /**
    * Connect to the server-side Live API WebSocket gateway (/api/live)
@@ -24,29 +25,42 @@ export class GeminiLiveClientService {
       return;
     }
 
+    this.lastError.set(null);
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${protocol}//${window.location.host}/api/live`;
 
     return new Promise((resolve, reject) => {
+      let settled = false;
       try {
         this.ws = new WebSocket(wsUrl);
 
         this.ws.onopen = () => {
           this.isConnected.set(true);
-          resolve();
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
         };
 
         this.ws.onmessage = (event) => {
           try {
             const data = JSON.parse(event.data);
+            if (data.error) {
+              this.lastError.set(data.error);
+              if (!settled) {
+                settled = true;
+                reject(new Error(data.error));
+              }
+              return;
+            }
             if (data.audio) {
               this.playAudioChunk(data.audio);
             }
             if (data.interrupted) {
               this.stopAudioPlayback();
             }
-            if (data.transcript) {
-              this.lastTranscript.set(data.transcript);
+            if (data.transcript || data.outputTranscript) {
+              this.lastTranscript.set(data.transcript || data.outputTranscript);
             }
           } catch (e) {
             console.warn('Error parsing Live API websocket message:', e);
@@ -56,7 +70,11 @@ export class GeminiLiveClientService {
         this.ws.onerror = (err) => {
           console.error('Live API WebSocket error:', err);
           this.isConnected.set(false);
-          reject(err);
+          this.lastError.set('Live API WebSocket connection failed.');
+          if (!settled) {
+            settled = true;
+            reject(err);
+          }
         };
 
         this.ws.onclose = () => {
@@ -65,7 +83,10 @@ export class GeminiLiveClientService {
           this.stopAudioPlayback();
         };
       } catch (err) {
-        reject(err);
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
       }
     });
   }

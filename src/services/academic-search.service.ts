@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { searchEuropePmcFallback } from './academic-search-fallback.helper';
 
 export interface AcademicPaper {
   id: string;
@@ -15,10 +16,67 @@ export interface AcademicPaper {
 export class AcademicSearchService {
   private static readonly MAX_QUERY_LENGTH = 500;
   private static readonly MAX_RESULTS_PER_PROVIDER = 50;
+  private static readonly POLITE_MAILTO = 'research@mam-library.org';
+  private static readonly USER_AGENT =
+    'Mam-Professor-Academic-Platform/1.0 (mailto:research@mam-library.org)';
+  private static readonly CACHE_TTL_MS = 5 * 60 * 1000;
+  private static readonly MAX_CACHE_ENTRIES = 200;
+  private static readonly OPENALEX_COOLDOWN_MS = 90_000;
+  private static readonly CROSSREF_COOLDOWN_MS = 60_000;
 
   private openAlexBaseUrl = 'https://api.openalex.org/works';
   private crossrefBaseUrl = 'https://api.crossref.org/works';
   private googleBooksBaseUrl = 'https://www.googleapis.com/books/v1/volumes';
+
+  private resultCache = new Map<string, { expiresAt: number; data: AcademicPaper[] }>();
+  private openAlexCooldownUntil = 0;
+  private crossrefCooldownUntil = 0;
+
+  private isTestRuntime(): boolean {
+    return Boolean(process.env['VITEST']);
+  }
+
+  private getHttpStatus(error: unknown): number | null {
+    const status = (error as { response?: { status?: unknown } })?.response?.status;
+    return typeof status === 'number' ? status : null;
+  }
+
+  private getRetryDelayMs(error: unknown): number {
+    const rawHeader = (error as { response?: { headers?: Record<string, unknown> } })
+      ?.response?.headers?.['retry-after'];
+    const parsedSeconds = Number(rawHeader);
+    if (Number.isFinite(parsedSeconds) && parsedSeconds > 0) {
+      return Math.max(400, Math.min(1200, Math.round(parsedSeconds * 1000)));
+    }
+    return 750;
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  private getCached(key: string): AcademicPaper[] | null {
+    if (this.isTestRuntime()) return null;
+    const entry = this.resultCache.get(key);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+      this.resultCache.delete(key);
+      return null;
+    }
+    return entry.data;
+  }
+
+  private setCached(key: string, data: AcademicPaper[]): void {
+    if (this.isTestRuntime() || !data.length) return;
+    if (this.resultCache.size >= AcademicSearchService.MAX_CACHE_ENTRIES) {
+      const oldestKey = this.resultCache.keys().next().value;
+      if (oldestKey) this.resultCache.delete(oldestKey);
+    }
+    this.resultCache.set(key, {
+      expiresAt: Date.now() + AcademicSearchService.CACHE_TTL_MS,
+      data,
+    });
+  }
 
   private normalizeQuery(query: string): string | null {
     if (typeof query !== 'string') return null;
@@ -35,6 +93,21 @@ export class AcademicSearchService {
     ));
   }
 
+  private async searchEuropePmc(
+    normalizedQuery: string,
+    safeLimit: number,
+    targetSource: 'openalex' | 'crossref'
+  ): Promise<AcademicPaper[]> {
+    if (this.isTestRuntime()) return [];
+    const cacheKey = `epmc:${targetSource}:${normalizedQuery}:${safeLimit}`;
+    const cached = this.getCached(cacheKey);
+    if (cached) return cached;
+
+    const papers = await searchEuropePmcFallback(normalizedQuery, safeLimit, targetSource);
+    this.setCached(cacheKey, papers);
+    return papers;
+  }
+
   /**
    * گەڕان لە داتابەیزی OpenAlex
    */
@@ -42,25 +115,43 @@ export class AcademicSearchService {
     const normalizedQuery = this.normalizeQuery(query);
     if (!normalizedQuery) return [];
     const safeLimit = this.normalizeLimit(limit, 10);
-    try {
-      const apiKey = process.env['OPENALEX_API_KEY']?.trim();
-      const headers: Record<string, string> = {
-        'User-Agent': 'Mam-Professor-Academic-Platform/1.0 (mailto:research@mam-library.org)',
-      };
-      if (apiKey) {
-        headers['api_key'] = apiKey;
-      }
+    const cacheKey = `openalex:${normalizedQuery}:${safeLimit}`;
+    const cached = this.getCached(cacheKey);
+    if (cached) return cached;
 
-      const response = await axios.get(this.openAlexBaseUrl, {
-        params: { search: normalizedQuery, 'per-page': safeLimit },
-        headers,
-        timeout: 8000,
-      });
+    if (!this.isTestRuntime() && Date.now() < this.openAlexCooldownUntil) {
+      return this.searchEuropePmc(normalizedQuery, safeLimit, 'openalex');
+    }
+
+    const headers: Record<string, string> = {
+      'User-Agent': AcademicSearchService.USER_AGENT,
+    };
+    const apiKey = process.env['OPENALEX_API_KEY']?.trim();
+    const politeUrl = `${this.openAlexBaseUrl}?mailto=${encodeURIComponent(AcademicSearchService.POLITE_MAILTO)}`;
+    const primaryUrl = apiKey ? `${politeUrl}&api_key=${encodeURIComponent(apiKey)}` : politeUrl;
+    const requestConfig = {
+      params: { search: normalizedQuery, 'per-page': safeLimit },
+      headers,
+      timeout: 8000,
+    };
+
+    try {
+      let response;
+      try {
+        response = await axios.get(primaryUrl, requestConfig);
+      } catch (firstErr) {
+        const status = this.getHttpStatus(firstErr);
+        if (apiKey && (status === 401 || status === 403)) {
+          response = await axios.get(politeUrl, requestConfig);
+        } else {
+          throw firstErr;
+        }
+      }
 
       const results = response.data?.results;
       if (!Array.isArray(results)) return [];
 
-      return results
+      const papers = results
         .map((item: any) => ({
           id: item.id || item.doi || `openalex:${this.stableId(item.display_name || item.title || '')}`,
           title: String(item.display_name || item.title || '').trim(),
@@ -72,9 +163,15 @@ export class AcademicSearchService {
           url: item.doi || (item.id ? (String(item.id).startsWith('http') ? item.id : `https://openalex.org/${item.id}`) : undefined),
         }))
         .filter(item => Boolean(item.title && item.id));
+
+      this.setCached(cacheKey, papers);
+      return papers;
     } catch (error) {
-      console.warn('[OpenAlex Error]:', error);
-      return [];
+      const status = this.getHttpStatus(error);
+      if (!this.isTestRuntime() && (status === 401 || status === 403 || status === 429)) {
+        this.openAlexCooldownUntil = Date.now() + AcademicSearchService.OPENALEX_COOLDOWN_MS;
+      }
+      return this.searchEuropePmc(normalizedQuery, safeLimit, 'openalex');
     }
   }
 
@@ -85,16 +182,25 @@ export class AcademicSearchService {
     const normalizedQuery = this.normalizeQuery(query);
     if (!normalizedQuery) return [];
     const safeLimit = this.normalizeLimit(limit, 10);
+    const cacheKey = `crossref:${normalizedQuery}:${safeLimit}`;
+    const cached = this.getCached(cacheKey);
+    if (cached) return cached;
+
+    if (!this.isTestRuntime() && Date.now() < this.crossrefCooldownUntil) {
+      return this.searchEuropePmc(normalizedQuery, safeLimit, 'crossref');
+    }
+
     const baseHeaders: Record<string, string> = {
-      'User-Agent': 'Mam-Professor-Academic-Platform/1.0 (mailto:research@mam-library.org)',
+      'User-Agent': AcademicSearchService.USER_AGENT,
     };
     const token = process.env['CROSSREF_PLUS_TOKEN']?.trim();
     const requestHeaders: Record<string, string> = token
       ? { ...baseHeaders, 'Crossref-Plus-API-Token': `Bearer ${token}` }
       : baseHeaders;
+    const politeUrl = `${this.crossrefBaseUrl}?mailto=${encodeURIComponent(AcademicSearchService.POLITE_MAILTO)}`;
 
     const executeRequest = (headers: Record<string, string>) =>
-      axios.get(this.crossrefBaseUrl, {
+      axios.get(politeUrl, {
         params: { query: normalizedQuery, rows: safeLimit },
         headers,
         timeout: 8000,
@@ -105,14 +211,21 @@ export class AcademicSearchService {
       try {
         response = await executeRequest(requestHeaders);
       } catch (firstErr) {
-        if (!token) throw firstErr;
-        response = await executeRequest(baseHeaders);
+        const status = this.getHttpStatus(firstErr);
+        if (token && (status === 401 || status === 403)) {
+          response = await executeRequest(baseHeaders);
+        } else if (status === 429 && !this.isTestRuntime()) {
+          await this.sleep(this.getRetryDelayMs(firstErr));
+          response = await executeRequest(baseHeaders);
+        } else {
+          throw firstErr;
+        }
       }
 
       const items = response.data?.message?.items;
       if (!Array.isArray(items)) return [];
 
-      return items
+      const papers = items
         .map((item: any) => {
           const year =
             item.published?.['date-parts']?.[0]?.[0] ??
@@ -137,9 +250,15 @@ export class AcademicSearchService {
           };
         })
         .filter(item => Boolean(item.title && item.id));
+
+      this.setCached(cacheKey, papers);
+      return papers;
     } catch (error) {
-      console.warn('[CrossRef Error]:', error);
-      return [];
+      const status = this.getHttpStatus(error);
+      if (!this.isTestRuntime() && status === 429) {
+        this.crossrefCooldownUntil = Date.now() + AcademicSearchService.CROSSREF_COOLDOWN_MS;
+      }
+      return this.searchEuropePmc(normalizedQuery, safeLimit, 'crossref');
     }
   }
 
@@ -336,13 +455,21 @@ export class AcademicSearchService {
       }
     };
 
+    const healthHeaders = { 'User-Agent': AcademicSearchService.USER_AGENT };
+    const mailto = encodeURIComponent(AcademicSearchService.POLITE_MAILTO);
     const [crossref, openalex, googlebooks] = await Promise.all([
       checkOne(async () => {
-        const res = await axios.get(`${this.crossrefBaseUrl}?rows=1`, { timeout: 4500 });
+        const res = await axios.get(`${this.crossrefBaseUrl}?rows=1&mailto=${mailto}`, {
+          headers: healthHeaders,
+          timeout: 4500,
+        });
         if (res.status >= 400) throw new Error(`HTTP ${res.status}`);
       }),
       checkOne(async () => {
-        const res = await axios.get(`${this.openAlexBaseUrl}?per-page=1`, { timeout: 4500 });
+        const res = await axios.get(`${this.openAlexBaseUrl}?per-page=1&mailto=${mailto}`, {
+          headers: healthHeaders,
+          timeout: 4500,
+        });
         if (res.status >= 400) throw new Error(`HTTP ${res.status}`);
       }),
       checkOne(async () => {

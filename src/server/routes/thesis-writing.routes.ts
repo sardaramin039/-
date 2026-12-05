@@ -62,7 +62,7 @@ ${JSON.stringify(chaptersList)}
 }`;
 
       const response = await ai.models.generateContent({
-        model: (req.body.model || req.body.ragModel || 'gemini-3.8-flash'),
+        model: (req.body.model || req.body.ragModel || 'gemini-2.5-flash'),
         contents: userPrompt,
         config: {
           systemInstruction: systemPrompt,
@@ -230,7 +230,7 @@ ${comparisonPrompt}
       }
 
       const response = await ai.models.generateContent({
-        model: (req.body.model || req.body.ragModel || 'gemini-3.8-flash'),
+        model: (req.body.model || req.body.ragModel || 'gemini-2.5-flash'),
         contents: userPrompt,
         config
       });
@@ -329,7 +329,7 @@ ${comparisonPrompt}
 }`;
 
       const response = await ai.models.generateContent({
-        model: (req.body.model || req.body.ragModel || 'gemini-3.8-flash'),
+        model: (req.body.model || req.body.ragModel || 'gemini-2.5-flash'),
         contents: userPrompt,
         config: {
           systemInstruction: systemPrompt,

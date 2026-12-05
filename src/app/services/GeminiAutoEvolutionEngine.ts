@@ -24,8 +24,8 @@ export interface AdvancedGenerationOptions {
 }
 
 export class GeminiAutoEvolutionEngine {
-  private latestProModel: string = 'gemini-3.8-flash';
-  private latestFlashModel: string = 'gemini-3.8-flash';
+  private latestProModel: string = 'gemini-2.5-pro';
+  private latestFlashModel: string = 'gemini-2.5-flash';
 
   constructor(_apiKeys: string[] = []) {
     // API keys are now securely managed on the server
@@ -38,8 +38,8 @@ export class GeminiAutoEvolutionEngine {
       if (resp.ok) {
         const data = await resp.json();
         if (data.success && data.models) {
-          this.latestProModel = data.models.pro || 'gemini-3.8-flash';
-          this.latestFlashModel = data.models.flash || 'gemini-3.8-flash';
+          this.latestProModel = data.models.pro || 'gemini-2.5-pro';
+          this.latestFlashModel = data.models.flash || 'gemini-2.5-flash';
           return { pro: this.latestProModel, flash: this.latestFlashModel };
         }
       }

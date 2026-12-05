@@ -1,4 +1,10 @@
 import { GoogleGenAI, Schema, Type } from '@google/genai';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  DEFAULT_GEMINI_FALLBACK_MODEL,
+  isGemini4Model,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export { Type };
 export type { Schema };
@@ -33,8 +39,8 @@ export class GeminiAutoEvolutionEngine {
   private currentKeyIndex: number = 0;
 
   // هەڵگرتنی نوێترین مۆدێلە دۆزراوەکان بە شێوەی ئۆتۆماتیکی
-  private latestProModel: string = 'gemini-2.5-pro';
-  private latestFlashModel: string = 'gemini-2.5-flash';
+  private latestProModel: string = DEFAULT_GEMINI_PRIMARY_MODEL;
+  private latestFlashModel: string = DEFAULT_GEMINI_FALLBACK_MODEL;
   private lastModelCheckTime: number = 0;
   private readonly MODEL_CHECK_INTERVAL_MS = 1000 * 60 * 60 * 6; // هەموو ٦ کاتژمێر جارێک خۆکارانە پشکنین دەکات
 
@@ -96,16 +102,23 @@ export class GeminiAutoEvolutionEngine {
         return versionScore + previewBonus;
       };
 
-      const proCandidates = availableModelNames
-        .filter((n) => n.startsWith('gemini-') && n.includes('-pro') && !n.includes('vision'))
-        .sort((a, b) => rankModelVersion(b) - rankModelVersion(a));
+      if (availableModelNames.includes(DEFAULT_GEMINI_PRIMARY_MODEL)) {
+        this.latestProModel = DEFAULT_GEMINI_PRIMARY_MODEL;
+        this.latestFlashModel = availableModelNames.includes(DEFAULT_GEMINI_FALLBACK_MODEL)
+          ? DEFAULT_GEMINI_FALLBACK_MODEL
+          : DEFAULT_GEMINI_PRIMARY_MODEL;
+      } else {
+        const proCandidates = availableModelNames
+          .filter((n) => n.startsWith('gemini-') && n.includes('-pro') && !n.includes('vision'))
+          .sort((a, b) => rankModelVersion(b) - rankModelVersion(a));
 
-      const flashCandidates = availableModelNames
-        .filter((n) => n.startsWith('gemini-') && n.includes('-flash') && !n.includes('8b'))
-        .sort((a, b) => rankModelVersion(b) - rankModelVersion(a));
+        const flashCandidates = availableModelNames
+          .filter((n) => n.startsWith('gemini-') && n.includes('-flash') && !n.includes('8b'))
+          .sort((a, b) => rankModelVersion(b) - rankModelVersion(a));
 
-      if (proCandidates.length > 0) this.latestProModel = proCandidates[0];
-      if (flashCandidates.length > 0) this.latestFlashModel = flashCandidates[0];
+        if (proCandidates.length > 0) this.latestProModel = proCandidates[0];
+        if (flashCandidates.length > 0) this.latestFlashModel = flashCandidates[0];
+      }
 
       this.lastModelCheckTime = now;
       console.info(
@@ -191,10 +204,14 @@ export class GeminiAutoEvolutionEngine {
           config.cachedContent = options.cachedContextName;
         }
 
+        const finalConfig = isGemini4Model(selectedModel)
+          ? sanitizeGeminiConfigForModel(selectedModel, config as unknown as Record<string, unknown>)
+          : config;
+
         const response = await ai.models.generateContent({
           model: selectedModel,
           contents: options.prompt,
-          config
+          config: finalConfig as EvolutionGenerationConfig
         });
 
         if (!response.text) {

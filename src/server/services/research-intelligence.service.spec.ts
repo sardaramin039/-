@@ -3,18 +3,12 @@ import { researchIntelligenceService } from './research-intelligence.service';
 import { sourceVerificationService } from './source-verification.service';
 
 const originalFetch = globalThis.fetch;
-const originalOpenAiKey = process.env['OPENAI_API_KEY'];
-const originalOpenAiDiscovery = process.env['ENABLE_OPENAI_SOURCE_DISCOVERY'];
-const originalBillable = process.env['ALLOW_BILLABLE_AI'];
+const originalGeminiKey = process.env['GEMINI_API_KEY'];
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
-  if (originalOpenAiKey === undefined) delete process.env['OPENAI_API_KEY'];
-  else process.env['OPENAI_API_KEY'] = originalOpenAiKey;
-  if (originalOpenAiDiscovery === undefined) delete process.env['ENABLE_OPENAI_SOURCE_DISCOVERY'];
-  else process.env['ENABLE_OPENAI_SOURCE_DISCOVERY'] = originalOpenAiDiscovery;
-  if (originalBillable === undefined) delete process.env['ALLOW_BILLABLE_AI'];
-  else process.env['ALLOW_BILLABLE_AI'] = originalBillable;
+  if (originalGeminiKey === undefined) delete process.env['GEMINI_API_KEY'];
+  else process.env['GEMINI_API_KEY'] = originalGeminiKey;
 });
 
 function response(payload: unknown): Response {
@@ -25,53 +19,73 @@ function response(payload: unknown): Response {
 }
 
 describe('research intelligence discovery', () => {
-  it('uses ChatGPT web search as the primary discovery source when explicitly enabled', async () => {
-    process.env['OPENAI_API_KEY'] = 'test-key';
-    process.env['ENABLE_OPENAI_SOURCE_DISCOVERY'] = 'true';
-    process.env['ALLOW_BILLABLE_AI'] = 'true';
-    globalThis.fetch = (async () => response({
-      output: [{
-        type: 'web_search_call',
-        action: {
-          sources: [
-            {
-              title: 'ChatGPT Discovered Academic Study',
-              url: 'https://doi.org/10.1000/example'
-            },
-            {
-              title: 'ChatGPT Discovered University Source',
-              url: 'https://example.edu/research'
-            }
-          ]
+  it('uses Gemini Search Grounding discovery when Gemini API keys are configured', async () => {
+    const { geminiSourcesService } = await import('./gemini-sources.service');
+    const originalDiscover = geminiSourcesService.discoverAcademicSources.bind(geminiSourcesService);
+    process.env['GEMINI_API_KEY'] = 'AIzaSyDummyKeyForUnitTestingOnly1234567890';
+
+    geminiSourcesService.discoverAcademicSources = async () => ({
+      success: true,
+      query: 'کاریگەریی فێربوون',
+      discoveredSources: [
+        {
+          id: 'GEMINI-GROUNDED-1',
+          title: 'Gemini Discovered Academic Study',
+          authors: [],
+          year: 'n.d.',
+          journalOrPublisher: '',
+          doi: '10.1000/example',
+          url: 'https://doi.org/10.1000/example',
+          sourceType: 'report',
+          citationAPA: '',
+          citationHarvard: '',
+          citationMLA: '',
+          relevanceExplanation: 'Gemini grounded candidate',
+          verificationStatus: 'retrieved-not-verified'
+        },
+        {
+          id: 'GEMINI-GROUNDED-2',
+          title: 'Gemini Discovered University Source',
+          authors: [],
+          year: 'n.d.',
+          journalOrPublisher: '',
+          url: 'https://example.edu/research',
+          sourceType: 'report',
+          citationAPA: '',
+          citationHarvard: '',
+          citationMLA: '',
+          relevanceExplanation: 'Gemini grounded candidate',
+          verificationStatus: 'retrieved-not-verified'
         }
-      }],
-      output_text: JSON.stringify({
-        thematicSummary: 'Academic source discovery summary',
-        suggestedKeywords: ['learning', 'education']
-      })
-    })) as typeof fetch;
+      ],
+      thematicSummary: 'Academic source discovery summary',
+      suggestedKeywords: ['learning', 'education'],
+      provider: 'Google Gemini Search Grounding'
+    });
 
-    const result = await researchIntelligenceService.discover(
-      'کاریگەریی فێربوون',
-      'دەروونناسی'
-    );
+    try {
+      const result = await researchIntelligenceService.discover(
+        'کاریگەریی فێربوون',
+        'دەروونناسی'
+      );
 
-    expect(result.providers).toContain('OpenAI Responses API web_search');
-    expect(result.sources).toHaveLength(2);
-    expect(result.sources[0]?.url).toBe('https://doi.org/10.1000/example');
-    expect(result.sources[0]?.title).toBe('ChatGPT Discovered Academic Study');
-    expect(result.sources[0]?.verificationStatus).toBe('retrieved-not-verified');
-    expect(result.sources[0]?.authors).toEqual([]);
-    expect(result.sources[0]?.year).toBe('n.d.');
+      expect(result.providers).toContain('Google Gemini Search Grounding');
+      expect(result.sources).toHaveLength(2);
+      expect(result.sources[0]?.url).toBe('https://doi.org/10.1000/example');
+      expect(result.sources[0]?.title).toBe('Gemini Discovered Academic Study');
+      expect(result.sources[0]?.verificationStatus).toBe('retrieved-not-verified');
+      expect(result.sources[0]?.authors).toEqual([]);
+      expect(result.sources[0]?.year).toBe('n.d.');
+    } finally {
+      geminiSourcesService.discoverAcademicSources = originalDiscover;
+    }
   });
 });
 
 
 describe('research intelligence source deduplication', () => {
   it('keeps same-title records when authors match but publication years differ', async () => {
-    process.env['OPENAI_API_KEY'] = '';
-    process.env['ENABLE_OPENAI_SOURCE_DISCOVERY'] = 'false';
-    process.env['ALLOW_BILLABLE_AI'] = 'false';
+    delete process.env['GEMINI_API_KEY'];
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (!url.includes('semanticscholar.org')) return response({});

@@ -1,6 +1,12 @@
 import { GoogleGenAI } from '@google/genai';
-import { GeminiAutoEvolutionEngine, getAutoEvolutionEngine } from './GeminiAutoEvolutionEngine';
+import { getAutoEvolutionEngine } from './GeminiAutoEvolutionEngine';
 import { apiConfigService, refreshGeminiEnvironment } from './api-config.service';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  DEFAULT_GEMINI_FALLBACK_MODEL,
+  normalizeGeminiModel,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -42,6 +48,9 @@ export function getGeminiClient(): GoogleGenAI {
       models: {
         generateContent: async () => {
           throw new Error('GEMINI_API_KEY environment variable is missing.');
+        },
+        generateContentStream: async () => {
+          throw new Error('GEMINI_API_KEY environment variable is missing.');
         }
       }
     } as unknown as GoogleGenAI;
@@ -51,7 +60,6 @@ export function getGeminiClient(): GoogleGenAI {
   if (configuredKeySnapshot !== keySnapshot) {
     configuredKeySnapshot = keySnapshot;
     nextClientIndex = 0;
-    const engine = getAutoEvolutionEngine();
 
     geminiClientsPool = keys.map((key: string, index: number) => {
       const client = new GoogleGenAI({
@@ -64,72 +72,70 @@ export function getGeminiClient(): GoogleGenAI {
       });
 
       const originalGenerateContent = client.models.generateContent.bind(client.models);
+      const originalGenerateContentStream = client.models.generateContentStream.bind(client.models);
 
       interface RobustGoogleGenAI {
         models: {
           generateContent: (params: unknown) => Promise<unknown>;
+          generateContentStream: (params: unknown) => Promise<unknown>;
         };
         _originalGenerateContent?: (params: unknown) => Promise<unknown>;
       }
 
       const robustClient = client as unknown as RobustGoogleGenAI;
 
+      robustClient.models.generateContentStream = async (params: unknown) => {
+        const typedParams = (params && typeof params === 'object' ? params : {}) as {
+          model?: string;
+          config?: Record<string, unknown>;
+          [key: string]: unknown;
+        };
+        const targetModel = normalizeGeminiModel(typedParams.model);
+        const sanitizedConfig = sanitizeGeminiConfigForModel(targetModel, typedParams.config);
+        try {
+          return await originalGenerateContentStream({
+            ...typedParams,
+            model: targetModel,
+            ...(sanitizedConfig ? { config: sanitizedConfig } : {})
+          } as unknown as Parameters<typeof client.models.generateContentStream>[0]);
+        } catch (err) {
+          if (targetModel !== DEFAULT_GEMINI_FALLBACK_MODEL) {
+            const fallbackConfig = sanitizeGeminiConfigForModel(DEFAULT_GEMINI_FALLBACK_MODEL, typedParams.config);
+            return await originalGenerateContentStream({
+              ...typedParams,
+              model: DEFAULT_GEMINI_FALLBACK_MODEL,
+              ...(fallbackConfig ? { config: fallbackConfig } : {})
+            } as unknown as Parameters<typeof client.models.generateContentStream>[0]);
+          }
+          throw err;
+        }
+      };
+
       robustClient.models.generateContent = async (params: unknown) => {
         let lastError: unknown = null;
         const typedParams = params as {
           model?: string;
-          config?: { thinkingConfig?: { thinkingBudget?: number }; [key: string]: unknown };
+          config?: Record<string, unknown>;
           [key: string]: unknown;
         };
 
-        // دۆزینەوەی خۆکاری نوێترین مۆدێلەکانی AI Studio بە شێوەی داینامیک
-        const discovered = await engine.discoverLatestModels().catch(() => ({ pro: 'gemini-2.5-pro', flash: 'gemini-2.5-flash' }));
-        const requestedModel = typedParams?.model;
-        
-        let targetModel = requestedModel;
-        if (!targetModel || targetModel.includes('flash')) {
-          targetModel = discovered.flash;
-        } else if (targetModel.includes('pro')) {
-          targetModel = discovered.pro;
-        }
-
-        const modelSequence = [targetModel, discovered.flash, discovered.pro].filter((v, i, a) => a.indexOf(v) === i);
+        const primaryModel = normalizeGeminiModel(typedParams?.model);
+        const modelSequence = [
+          primaryModel,
+          DEFAULT_GEMINI_PRIMARY_MODEL,
+          DEFAULT_GEMINI_FALLBACK_MODEL
+        ].filter((v, i, a) => Boolean(v) && a.indexOf(v) === i);
 
         for (const currentTargetModel of modelSequence) {
-          let currentParams = { ...typedParams, model: currentTargetModel };
-          if (currentParams['config'] && typeof currentParams['config'] === 'object') {
-            const cleanedConfig = { ...(currentParams['config'] as Record<string, unknown>) };
-            if (!cleanedConfig['maxOutputTokens']) {
-              cleanedConfig['maxOutputTokens'] = 8192;
-            }
-            // چالاککردنی Deep Thinking Budget (8192) بۆ مۆدێلە توانادارەکان
-            if (
-              !cleanedConfig['thinkingConfig'] &&
-              (currentTargetModel.includes('pro') || currentTargetModel.includes('3.8') || currentTargetModel.includes('2.5'))
-            ) {
-              cleanedConfig['thinkingConfig'] = { thinkingBudget: 8192 };
-            }
-            if (cleanedConfig['thinkingConfig'] && typeof cleanedConfig['thinkingConfig'] === 'object') {
-              const thinkingConfig = cleanedConfig['thinkingConfig'] as Record<string, unknown>;
-              const thinkingBudget = Number(thinkingConfig['thinkingBudget']) || 0;
-              if (currentTargetModel.includes('2.5')) {
-                cleanedConfig['maxOutputTokens'] = Math.max(
-                  Number(cleanedConfig['maxOutputTokens']) || 8192,
-                  thinkingBudget + 4096
-                );
-              }
-              const maxOutputTokens = Number(cleanedConfig['maxOutputTokens']) || 8192;
-              cleanedConfig['thinkingConfig'] = {
-                ...thinkingConfig,
-                thinkingBudget: Math.min(thinkingBudget, Math.max(0, maxOutputTokens - 1024))
-              };
-            }
-            const tools = cleanedConfig['tools'];
-            if (tools && Array.isArray(tools) && tools.length > 0) {
-              delete cleanedConfig['responseMimeType'];
-            }
-            currentParams = { ...currentParams, config: cleanedConfig };
-          }
+          const baseConfig =
+            typedParams?.config && typeof typedParams.config === 'object'
+              ? { ...typedParams.config }
+              : undefined;
+          let currentParams = {
+            ...typedParams,
+            model: currentTargetModel,
+            ...(baseConfig ? { config: sanitizeGeminiConfigForModel(currentTargetModel, baseConfig) } : {})
+          };
 
           for (let attempt = 0; attempt < keys.length; attempt++) {
             const activeIndex = (index + attempt) % keys.length;
@@ -161,7 +167,6 @@ export function getGeminiClient(): GoogleGenAI {
                   (error as { statusCode?: number })?.statusCode ??
                   (error as { code?: number })?.code);
 
-                // خۆچاککردنەوە لە کاتی کارنەکردنی thinkingBudget
                 if (errMsg.toLowerCase().includes('thinking')) {
                   if (currentParams.config && typeof currentParams.config === 'object') {
                     delete (currentParams.config as Record<string, unknown>)['thinkingConfig'];

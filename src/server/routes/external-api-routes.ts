@@ -9,7 +9,7 @@ import {
 import { requireRole } from '../middleware/rbac.middleware';
 
 const testSingleSchema = z.object({
-  provider: z.enum(['gemini', 'openai', 'claude', 'perplexity']).default('gemini'),
+  provider: z.enum(['gemini']).default('gemini'),
   prompt: z.string().trim().min(1).max(5000).default('پرسیاری تاقیکاری زانستی: پوختەیەک بنووسە.')
 }).strict();
 

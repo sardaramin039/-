@@ -14,14 +14,11 @@ export interface ArchivedBookRecord {
 }
 
 export interface DirectGeminiOptions {
-  keys: string[];
-  currentKeyIndex: number;
   selectedModel: string;
   temperature: number;
   thinkingTokens: number;
   outputTokens: number;
   signal?: AbortSignal;
-  onKeyIndexUsed?: (index: number) => void;
 }
 
 export interface WritePartBuilderInput {
@@ -70,16 +67,6 @@ export class AppWorkspaceHelpersService {
       .replace(/\*\*/g, '');
   }
 
-  parseKeys(raw: string): string[] {
-    return Array.from(
-      new Set(
-        (raw || '')
-          .split(/[\s,،٫;|\r\n]+/)
-          .map((k) => k.trim().replace(/^["']|["']$/g, ''))
-          .filter((k) => k.startsWith('AIza') && k.length >= 30)
-      )
-    );
-  }
 
   buildInitialParts(_title: string, totalPages: number, count: number, customOutlineMode: boolean, customOutlineText: string) {
     const pagesPerPart = Math.max(1, Math.round(totalPages / count));
@@ -243,60 +230,42 @@ export class AppWorkspaceHelpersService {
   }
 
   async callGeminiDirect(prompt: string, opts: DirectGeminiOptions): Promise<string> {
-    const { keys, signal } = opts;
-    if (!keys || keys.length === 0) throw new Error('NO_DIRECT_KEYS');
+    const { signal } = opts;
+    this.throwIfAborted(signal);
 
-    const models = Array.from(new Set([opts.selectedModel, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-1.5-flash', 'gemini-1.5-pro']));
-    let lastError = '';
-    const maxKeyTries = Math.min(keys.length, 15);
+    const res = await fetch('/api/gemini/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt,
+        systemInstruction: DIRECT_SYSTEM_PROMPT,
+        model: opts.selectedModel || 'gemini-2.5-flash',
+        temperature: Number(opts.temperature) || 0.5,
+        thinkingTokens: Number(opts.thinkingTokens) || 0,
+        maxOutputTokens: Number(opts.outputTokens) || 8192
+      }),
+      signal
+    });
 
-    for (let k = 0; k < maxKeyTries; k++) {
-      this.throwIfAborted(signal);
-      const idx = (opts.currentKeyIndex + k) % keys.length;
-      const apiKey = keys[idx];
+    const data = await res.json().catch(() => ({})) as {
+      success?: boolean;
+      text?: string;
+      content?: string;
+      result?: string;
+      error?: string;
+    };
 
-      for (const modelName of models) {
-        this.throwIfAborted(signal);
-        try {
-          const payload: Record<string, any> = {
-            systemInstruction: { parts: [{ text: DIRECT_SYSTEM_PROMPT }] },
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { temperature: Number(opts.temperature) || 0.5, maxOutputTokens: Number(opts.outputTokens) || 8192 }
-          };
-          if (Number(opts.thinkingTokens) > 0 && modelName.includes('2.5')) {
-            payload['generationConfig'].maxOutputTokens = Math.max(16384, Number(opts.thinkingTokens) + 4096);
-            payload['generationConfig'].thinkingConfig = { thinkingBudget: Number(opts.thinkingTokens) };
-          }
-
-          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal
-          });
-          const data = await res.json().catch(() => ({}));
-
-          if (!res.ok) {
-            const msg = data?.error?.message || `HTTP ${res.status}`;
-            lastError = msg;
-            if (msg.toLowerCase().includes('location is not supported')) throw new Error('گووگڵ دەڵێت شوێنی جوگرافی ڕێگەپێدراو نییە (تکایە VPN بگۆڕە).');
-            if (res.status === 503 || res.status === 429 || res.status === 404 || /high demand|overloaded|quota/i.test(msg)) {
-              await new Promise((r) => setTimeout(r, 1500));
-              continue;
-            }
-            break;
-          }
-
-          const parts = data?.candidates?.[0]?.content?.parts || [];
-          const text = parts.filter((p: any) => !p.thought && typeof p.text === 'string').map((p: any) => p.text).join('\n').trim()
-            || parts.map((p: any) => p.text || '').join('\n').trim();
-          if (text.length > 0) { opts.onKeyIndexUsed?.(idx); return this.normalizeKurdish(text); }
-          lastError = 'مۆدێلەکە دەقی بەتاڵی گەڕاندەوە';
-        } catch (err: any) {
-          if (err?.name === 'AbortError' || signal?.aborted) throw err;
-          lastError = err?.message || 'Network error';
-          if (lastError.includes('VPN')) throw err;
-        }
-      }
+    if (!res.ok || data.success === false) {
+      throw new Error(data.error || `سێرڤەری Gemini بە کۆدی ${res.status} وەڵامی دایەوە.`);
     }
-    throw new Error(lastError || 'هەموو کلیلەکان تاقی کرانەوە و وەڵام نەبوو.');
+
+    const rawText = [data.text, data.content, data.result].find(
+      (value): value is string => typeof value === 'string' && value.trim().length > 0
+    );
+    if (!rawText) {
+      throw new Error('مۆدێلەکە دەقی بەتاڵی گەڕاندەوە.');
+    }
+    return this.normalizeKurdish(rawText.trim());
   }
 
   private throwIfAborted(signal?: AbortSignal): void {

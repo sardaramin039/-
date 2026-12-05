@@ -48,7 +48,7 @@ export function createResearchAnalysisRouter(getGeminiClient: () => GoogleGenAI)
 تکایە داتاکان بخەرە سەر تەواوترین پێکهاتەی JSON بە زمانی کوردیی نووسراوی فەرمی (سۆرانی پێوەر).`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         contents: userPrompt,
         config: {
           systemInstruction: systemPrompt,
@@ -121,7 +121,7 @@ export function createResearchAnalysisRouter(getGeminiClient: () => GoogleGenAI)
 }`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         contents: userPrompt,
         config: {
           responseMimeType: 'application/json',
@@ -157,7 +157,7 @@ export function createResearchAnalysisRouter(getGeminiClient: () => GoogleGenAI)
 }`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         contents: userPrompt,
         config: {
           responseMimeType: 'application/json',

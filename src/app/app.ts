@@ -57,7 +57,7 @@ export class App implements OnInit {
   isSettingsOpen = signal<boolean>(false); isAccountModalOpen = signal<boolean>(false); isPublishingStudioOpen = signal<boolean>(false);
   activeToolModal = signal<UnifiedSuiteTool | null>(null); inspectedPart = signal<BookPart | null>(null);
   activeCritique = signal<EditorialCritiqueReport | null>(null); isCritiquingPart = signal<boolean>(false); isRevisingPart = signal<boolean>(false);
-  rawKeysInput = signal<string>(''); apiKeysList = signal<string[]>([]); currentKeyIndex = signal<number>(0);
+  serverKeyCount = signal<number>(0); serverGeminiConfigured = signal<boolean>(false);
   selectedModel = signal<string>('gemini-2.5-flash'); keyTestStatus = signal<string>(''); isTestingKey = signal<boolean>(false);
   darkMode = signal<boolean>(true);
 
@@ -98,11 +98,12 @@ export class App implements OnInit {
     try {
       const lastProj = localStorage.getItem('MAM_LAST_PROJECT_ID');
       if (lastProj?.trim()) this.currentProjectId.set(lastProj.trim());
-      const saved = localStorage.getItem('MAM_DIRECT_KEYS');
-      if (saved?.trim()) this.rawKeysInput.set(saved);
+      const savedModel = localStorage.getItem('MAM_GEMINI_MODEL');
+      if (savedModel?.trim()) this.selectedModel.set(savedModel.trim());
+      localStorage.removeItem('MAM_DIRECT_KEYS');
     } catch {}
     void this.hydrateRagForCurrentProject();
-    this.parseAndStoreKeys(this.rawKeysInput());
+    void this.refreshServerGeminiStatus();
   }
 
   private async hydrateRagForCurrentProject() {
@@ -154,13 +155,21 @@ export class App implements OnInit {
   movePartOrder(i: number, dir: number) { const list = [...this.parts()], j = i + dir; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; list.forEach((p, idx) => (p.id = idx + 1)); this.parts.set(list); }
   removePartManual(i: number) { const list = this.parts().filter((_, idx) => idx !== i); list.forEach((p, idx) => (p.id = idx + 1)); this.parts.set(list); }
   downloadBackupJson() { this.helpers.downloadBackupJson(this.projectTitle(), this.parts()); }
-
-  parseAndStoreKeys(raw: string) {
-    const parsed = this.helpers.parseKeys(raw); this.apiKeysList.set(parsed); this.currentKeyIndex.set(0);
-    try { localStorage.setItem('MAM_DIRECT_KEYS', parsed.join(',')); } catch {}
+  async refreshServerGeminiStatus() {
+    if (typeof window === 'undefined') return;
+    try {
+      const res = await fetch('/api/gemini/key-status');
+      if (!res.ok) return;
+      const data = await res.json() as { configured?: boolean; keyCount?: number };
+      this.serverGeminiConfigured.set(Boolean(data.configured));
+      this.serverKeyCount.set(Number(data.keyCount) || 0);
+    } catch {}
   }
-  saveSettings() { this.parseAndStoreKeys(this.rawKeysInput()); this.statusMessage.set(this.apiKeysList().length + ' کلیلی جیمینی بە سەرکەوتوویی پاشەکەوت کرا.'); this.isSettingsOpen.set(false); }
-
+  saveSettings() {
+    try { localStorage.setItem('MAM_GEMINI_MODEL', this.selectedModel()); } catch {}
+    this.statusMessage.set('ڕێکخستنەکانی مۆدێلی سێرڤەر بە سەرکەوتوویی پاشەکەوت کران.');
+    this.isSettingsOpen.set(false);
+  }
   async downloadCodebasePdf(regenerateFirst = false) {
     this.isDownloadingCodebasePdf.set(true);
     this.codebaseDownloadStatus.set(regenerateFirst ? '⏳ خەریکی نوێکردنەوەی فایلی PDF...' : '⏳ خەریکی داگرتنی کۆدەکان بە PDF...');
@@ -171,25 +180,16 @@ export class App implements OnInit {
     } finally { this.isDownloadingCodebasePdf.set(false); setTimeout(() => this.codebaseDownloadStatus.set(''), 6000); }
   }
   async downloadCodebaseWord() { return this.downloadCodebasePdf(false); }
-
   async testApiKeyNow() {
-    this.parseAndStoreKeys(this.rawKeysInput());
-    if (this.apiKeysList().length === 0) { this.keyTestStatus.set('❌ هیچ کلیلێکی دروست نەدۆزرایەوە (دەبێت بە AIza دەست پێ بکات).'); return; }
-    this.isTestingKey.set(true); this.keyTestStatus.set('⏳ خەریکی تاقیکردنەوەی پەیوەندیی ڕاستەوخۆیە لەگەڵ گووگڵ...');
-    try { this.keyTestStatus.set('✅ سەرکەوتوو بوو! وەڵامی گووگڵ: ' + await this.callGeminiDirect('بە کوردی بنووسە: پەیوەندیی کتێبخانەی مام چالاکە.')); }
+    this.isTestingKey.set(true); this.keyTestStatus.set('⏳ خەریکی تاقیکردنەوەی پەیوەندیی سێرڤەری Geminiـە...');
+    await this.refreshServerGeminiStatus();
+    try { this.keyTestStatus.set('✅ سەرکەوتوو بوو! وەڵامی سێرڤەر: ' + await this.callGeminiDirect('بە کوردی بنووسە: پەیوەندیی کتێبخانەی مام چالاکە.')); }
     catch (err: any) { this.keyTestStatus.set('❌ هەڵە: ' + (err?.message || 'پەیوەندی سەرکەوتوو نەبوو')); }
     finally { this.isTestingKey.set(false); }
   }
-
   async callGeminiDirect(prompt: string, signal?: AbortSignal): Promise<string> {
-    if (this.apiKeysList().length === 0) { this.isSettingsOpen.set(true); throw new Error('تکایە سەرەتا کلیلی نوێی Gemini لە پەنجەرەی سێتینگ دابنێ.'); }
-    return this.helpers.callGeminiDirect(prompt, {
-      keys: this.apiKeysList(), currentKeyIndex: this.currentKeyIndex(), selectedModel: this.selectedModel(),
-      temperature: this.temperature(), thinkingTokens: this.thinkingTokens(), outputTokens: this.outputTokens(),
-      signal, onKeyIndexUsed: (idx) => this.currentKeyIndex.set(idx)
-    });
+    return this.helpers.callGeminiDirect(prompt, { selectedModel: this.selectedModel(), temperature: this.temperature(), thinkingTokens: this.thinkingTokens(), outputTokens: this.outputTokens(), signal });
   }
-
   normalizeKurdish(text: string): string { return this.helpers.normalizeKurdish(text); }
   removeRagDocument(fileName: string) { this.sourceRag.removeDocument(fileName); const docs = this.sourceRag.getDocuments(); this.ragDocuments.set(docs); this.librarySources.set(docs.map(d => `${d.fileName} (${d.chunkCount} بڕگە | ${d.charCount} پیت): ${d.preview}`)); }
   clearAllRagSources() { this.sourceRag.clearAllSources(); this.ragDocuments.set([]); this.librarySources.set([]); this.ragStatusMessage.set('هەموو سەرچاوە بارکراوەکانی RAG سڕانەوە.'); }
@@ -390,7 +390,7 @@ export class App implements OnInit {
     this.isCritiquingPart.set(true);
     const activeSubject = this.subject() === 'هتد' ? this.customSubject() : this.subject();
     try {
-      const rep = await this.editorialCritique.runDeepPeerReview(part, this.parts(), { projectTitle: this.projectTitle(), subject: activeSubject, academicLevel: this.academicLevel(), citationStyle: this.citationStyle() }, this.apiKeysList().length ? (p) => this.callGeminiDirect(p) : undefined);
+      const rep = await this.editorialCritique.runDeepPeerReview(part, this.parts(), { projectTitle: this.projectTitle(), subject: activeSubject, academicLevel: this.academicLevel(), citationStyle: this.citationStyle() }, (p) => this.callGeminiDirect(p));
       this.activeCritique.set(rep);
     } finally { this.isCritiquingPart.set(false); }
   }
@@ -400,7 +400,7 @@ export class App implements OnInit {
     const activeSubject = this.subject() === 'هتد' ? this.customSubject() : this.subject();
     try {
       const report = this.activeCritique()?.partId === part.id ? this.activeCritique()! : this.editorialCritique.runDeterministicAudit(part, this.parts());
-      const res = await this.editorialCritique.applyFailClosedSurgicalRevision(part, report, { projectTitle: this.projectTitle(), subject: activeSubject, academicLevel: this.academicLevel(), citationStyle: this.citationStyle() }, this.apiKeysList().length ? (p) => this.callGeminiDirect(p) : undefined);
+      const res = await this.editorialCritique.applyFailClosedSurgicalRevision(part, report, { projectTitle: this.projectTitle(), subject: activeSubject, academicLevel: this.academicLevel(), citationStyle: this.citationStyle() }, (p) => this.callGeminiDirect(p));
       if (!res.accepted) { this.statusMessage.set(res.warning || '⚠️ چاکسازیی ورد ڕەتکرایەوە و دەقە ڕەسەنەکە پارێزرا.'); return; }
       const idx = this.parts().findIndex(p => p.id === part.id);
       if (idx >= 0) {
@@ -451,7 +451,7 @@ export class App implements OnInit {
       if (tool === 'plagiarism') this.toolOutputText.set((await this.suiteBridge.runPlagiarismAudit(this.projectTitle(), writtenParts)).reportText);
       else if (tool === 'viva') this.toolOutputText.set((await this.suiteBridge.runDefenseRehearsal(this.currentProjectId(), this.projectTitle(), activeSubject, this.researchMethod(), writtenParts)).reportText);
       else if (tool === 'abstract') {
-        const aiAbs = this.apiKeysList().length > 0 ? await this.callGeminiDirect(this.helpers.buildToolPrompt('abstract', writtenParts.map(p => p.content).join('\n\n').slice(0, 10000))) : '';
+        const aiAbs = await this.callGeminiDirect(this.helpers.buildToolPrompt('abstract', writtenParts.map(p => p.content).join('\n\n').slice(0, 10000))).catch(() => '');
         this.toolOutputText.set(await this.suiteBridge.buildAbstractAndSourcesReport(writtenParts, aiAbs));
       } else this.toolOutputText.set(await this.callGeminiDirect(this.helpers.buildToolPrompt(tool, writtenParts.map(p => p.content).join('\n\n').slice(0, 10000))));
     } catch (err: any) { this.toolOutputText.set('❌ ' + (err?.message || 'هەڵەیەک ڕوویدا.')); }
@@ -477,7 +477,6 @@ export class App implements OnInit {
     this.parts.set(res.updatedParts); const open = this.inspectedPart(); if (open) this.inspectedPart.set(res.updatedParts.find(p => p.id === open.id) || open);
     this.saveBookToIdb(); this.statusMessage.set(`✅ ژمارەدانانی ${res.totalFootnotes} پەراوێز لە ${res.changedChaptersCount} بەشدا بە شێوەی زنجیرەیی ڕێک خرایەوە.`);
   }
-
   async saveAllAsBook(format: PublishingExportFormat) {
     const written = this.parts().filter(p => p.content.trim().length > 0);
     if (written.length === 0) { this.statusMessage.set('⚠️ هیچ بەشێک هێشتا نەنووسراوە بۆ پاشەکەوتکردن!'); return; }

@@ -1,6 +1,12 @@
 import { GoogleGenAI, Schema, HarmCategory, HarmBlockThreshold } from "@google/genai";
 import { diagnoseGeminiStreamError } from "./core-engine-errors";
 import { apiConfigService, parseKeyPool } from "../../server/services/api-config.service";
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  DEFAULT_GEMINI_FALLBACK_MODEL,
+  normalizeGeminiModel,
+  sanitizeGeminiConfigForModel
+} from "./gemini-model-config.helper";
 
 export interface GroundedWebSource {
   title: string;
@@ -52,8 +58,8 @@ export class GeminiCoreEngine {
   private activeKeyIndex = 0;
   private readonly MAX_API_KEYS = 60;
 
-  private discoveredProModel = "gemini-2.5-pro";
-  private discoveredFlashModel = "gemini-2.5-flash";
+  private discoveredProModel = DEFAULT_GEMINI_PRIMARY_MODEL;
+  private discoveredFlashModel = DEFAULT_GEMINI_FALLBACK_MODEL;
   private lastDiscoveryTimestamp = 0;
   private readonly DISCOVERY_TTL = 1000 * 60 * 60 * 6;
 
@@ -78,11 +84,14 @@ export class GeminiCoreEngine {
 
   public getClient(): GoogleGenAI {
     if (this.apiKeys.length === 0) {
+      this.apiKeys = apiConfigService.getApiKeys().slice(0, this.MAX_API_KEYS);
+    }
+    if (this.apiKeys.length === 0) {
       throw new Error("GEMINI_API_KEY is not configured in the server environment.");
     }
     this.apiKeys = Array.from(new Set(this.apiKeys)).slice(0, this.MAX_API_KEYS);
     const key = this.apiKeys[this.activeKeyIndex] || "";
-    return new GoogleGenAI({ apiKey: key });
+    return new GoogleGenAI({ apiKey: key, httpOptions: { headers: { "User-Agent": "aistudio-build" } } });
   }
 
   // Round-Robin Multi-Key Load Balancing for parallel requests
@@ -114,7 +123,7 @@ export class GeminiCoreEngine {
     if (this.discoveredProModel && this.discoveredFlashModel) {
       return { pro: this.discoveredProModel, flash: this.discoveredFlashModel };
     }
-    return { pro: "gemini-2.5-flash", flash: "gemini-2.5-flash" };
+    return { pro: DEFAULT_GEMINI_PRIMARY_MODEL, flash: DEFAULT_GEMINI_FALLBACK_MODEL };
   }
 
   // Multimodal File Upload with State Polling (ACTIVE check)
@@ -263,7 +272,7 @@ export class GeminiCoreEngine {
   // Full Generation with Thinking (24K), Grounding Metadata, Code Execution & Anti-Repetition Penalties
   public async generateFull<T = string>(req: GenerationRequestConfig): Promise<FullGenerationResult<T>> {
     const { pro, flash } = await this.getOptimalModels();
-    const targetModel = req.model || (req.mode === "fast_critic" ? flash : pro);
+    const targetModel = normalizeGeminiModel(req.model || (req.mode === "fast_critic" ? flash : pro), req.mode === "fast_critic");
     const maxRetries = Math.max(2, Math.min(this.apiKeys.length, 15));
 
     let useThinking = req.mode === "deep_thinking" || req.mode === "search_grounded" || req.mode === "code_execution";
@@ -323,7 +332,7 @@ export class GeminiCoreEngine {
         const response = await ai.models.generateContent({
           model: targetModel,
           contents: [{ role: "user", parts }],
-          config
+          config: sanitizeGeminiConfigForModel(targetModel, config)
         });
 
         const candidateParts = (response.candidates?.[0]?.content?.parts || []) as Array<{
@@ -420,7 +429,7 @@ export class GeminiCoreEngine {
     callbacks?: StreamProgressCallback
   ): Promise<string> {
     const { pro, flash } = await this.getOptimalModels();
-    const targetModel = req.mode === "fast_critic" ? flash : pro;
+    const targetModel = normalizeGeminiModel(req.model || (req.mode === "fast_critic" ? flash : pro), req.mode === "fast_critic");
     const maxRetries = Math.max(1, this.apiKeys.length);
     let useThinking = true;
 
@@ -450,7 +459,7 @@ export class GeminiCoreEngine {
         const stream = await ai.models.generateContentStream({
           model: targetModel,
           contents: [{ role: "user", parts: [{ text: req.prompt }] }],
-          config
+          config: sanitizeGeminiConfigForModel(targetModel, config)
         });
 
         let accumulatedText = "";

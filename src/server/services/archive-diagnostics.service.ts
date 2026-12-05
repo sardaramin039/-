@@ -31,8 +31,8 @@ export interface ArchivesDiagnosticReport {
 }
 
 export const SCHOLARLY_ARCHIVES_40: ReadonlyArray<ScholarlyArchiveDefinition> = [
-  { id: 'crossref', name: 'Crossref Metadata Registry', category: 'indexing', probeUrl: 'https://api.crossref.org/works?rows=1' },
-  { id: 'openalex', name: 'OpenAlex Scholarly Graph', category: 'indexing', probeUrl: 'https://api.openalex.org/works?per-page=1' },
+  { id: 'crossref', name: 'Crossref Metadata Registry', category: 'indexing', probeUrl: 'https://api.crossref.org/works?rows=1&mailto=research@mam-library.org' },
+  { id: 'openalex', name: 'OpenAlex Scholarly Graph', category: 'indexing', probeUrl: 'https://api.openalex.org/works?per-page=1&mailto=research@mam-library.org' },
   { id: 'openlibrary', name: 'Open Library Books Archive', category: 'library', probeUrl: 'https://openlibrary.org/search.json?q=science&limit=1' },
   { id: 'googlebooks', name: 'Google Books Catalog', category: 'library', probeUrl: 'https://www.googleapis.com/books/v1/volumes?q=science&maxResults=1' },
   { id: 'pubmed', name: 'PubMed / NCBI E-Utilities', category: 'indexing', probeUrl: 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/einfo.fcgi?retmode=json' },
