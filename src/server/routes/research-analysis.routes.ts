@@ -13,6 +13,10 @@ import {
   multiAgentPipelineSchema,
   researchIntelligenceSchema
 } from '../utils/academic-analysis.schemas';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export function createResearchAnalysisRouter(getGeminiClient: () => GoogleGenAI): Router {
   const router = Router();
@@ -48,13 +52,13 @@ export function createResearchAnalysisRouter(getGeminiClient: () => GoogleGenAI)
 تکایە داتاکان بخەرە سەر تەواوترین پێکهاتەی JSON بە زمانی کوردیی نووسراوی فەرمی (سۆرانی پێوەر).`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: userPrompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           temperature: 0.3
-        }
+        })
       });
 
       res.json(robustParseJson(response.text || ''));
@@ -63,7 +67,23 @@ export function createResearchAnalysisRouter(getGeminiClient: () => GoogleGenAI)
       const reqTitle = req.body.title || 'کارێکی ئەکادیمی';
       const reqContent = req.body.content || '';
       
-      const fallbackResponse = {
+      const fallbackResponse: {
+        success: boolean;
+        status: 'degraded';
+        isFallback: boolean;
+        academicScore: number | null;
+        toneEvaluation: string;
+        citationSuggestions: string;
+        plagiarismSimilarity: number | null;
+        vocabularyComplexity: string;
+        sentencesReform: string[];
+        honestyCapExplanation: string;
+        requiredHumanActions: string[];
+        fallacies: string[];
+        hedgingChecks: string[];
+        theoreticalConsistency: { frameworkUsed: string; status: string; notes: string };
+        crossReferenceStatus: { citationCount: number | null; matchedCount: number | null; mismatches: string[] };
+      } = {
         success: false,
         status: 'degraded',
         isFallback: true,
@@ -121,12 +141,12 @@ export function createResearchAnalysisRouter(getGeminiClient: () => GoogleGenAI)
 }`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: userPrompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           responseMimeType: 'application/json',
           temperature: 0.3
-        }
+        })
       });
 
       res.json(robustParseJson(response.text || ''));
@@ -157,12 +177,12 @@ export function createResearchAnalysisRouter(getGeminiClient: () => GoogleGenAI)
 }`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: userPrompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           responseMimeType: 'application/json',
           temperature: 0.3
-        }
+        })
       });
 
       res.json(robustParseJson(response.text || ''));

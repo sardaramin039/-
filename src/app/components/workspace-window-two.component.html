@@ -1,0 +1,212 @@
+<main class="max-w-5xl w-full mx-auto p-3 sm:p-4 md:p-6 pb-36 space-y-4 flex-1 min-w-0">
+  <div class="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+    <div class="min-w-0">
+      <h3 class="text-base sm:text-lg font-black text-amber-300 break-words">{{ projectTitle() || 'بێ ناونیشان' }}</h3>
+      <p class="text-xs text-slate-400">
+        {{ writingType() }} • ئاستی {{ academicLevel() }} • {{ targetPages() }} لاپەڕە ({{ totalWords() }} وشە) • {{ parts().length }} ئەڵقەی زنجیرەیی
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" (click)="runManuscriptLanguageAudit()" [disabled]="isBusyWriting() || isAuditingManuscript() || parts().length === 0"
+              aria-label="پشکنینی گشتگیری ڕێنووس و ڕێزمانی سۆرانی بۆ هەموو بەشەکان"
+              class="min-h-[40px] px-3.5 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold text-white flex items-center gap-1 whitespace-nowrap">
+        <span class="material-icons text-sm">spellcheck</span>
+        <span>{{ isAuditingManuscript() ? 'پشکنینی زمان...' : 'پشکنینی ڕێنووس و ڕێزمان' }}</span>
+      </button>
+      <button type="button" (click)="addNewPartManual()" [disabled]="isBusyWriting()" aria-label="زیادکردنی بەشێکی نوێ"
+              class="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold text-white flex items-center gap-1 whitespace-nowrap">
+        <span class="material-icons text-sm">add_circle_outline</span><span>+ زیادکردنی بەش</span>
+      </button>
+      <button type="button" (click)="activeWindow.set('window1')" aria-label="گەڕانەوە بۆ پەنجەرەی یەکەم"
+              class="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1 whitespace-nowrap">
+        <span class="material-icons text-sm">edit</span><span>گەڕانەوە بۆ پەنجەرەی یەکەم</span>
+      </button>
+    </div>
+  </div>
+
+  @if (pendingResumeJob(); as job) {
+    @if (!isBusyWriting()) {
+      <section aria-label="سەرەی کارە پاشبنەماییەکان"
+               class="p-3.5 rounded-2xl bg-slate-900 border border-amber-500/40 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="min-w-0 space-y-0.5">
+          <div class="font-bold text-amber-300 flex items-center gap-1.5">
+            <span class="material-icons text-base">restore</span>
+            <span>پڕۆسەی پێشوو لە خاڵی پشکنین وەستاوە ({{ job.jobType === 'auto_humanize' ? 'ئۆتۆهیومانایز' : 'ئۆتۆڕایت' }})</span>
+          </div>
+          <div class="text-slate-300 font-mono tabular-nums text-[11px]">
+            تەواوبوو: {{ job.completedPartIds.length }} / {{ job.totalParts }} بەش
+            @if (job.currentPartTitle) {
+              · دوایین بەش: {{ job.currentPartTitle }}
+            }
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" (click)="resumePendingJob()"
+                  class="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer">
+            <span class="material-icons text-sm">play_arrow</span>
+            <span>بەردەوامبوون لە شوێنی وەستان</span>
+          </button>
+          <button type="button" (click)="dismissPendingJob()"
+                  class="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer">
+            لابردن
+          </button>
+        </div>
+      </section>
+    }
+  }
+
+  @if (showAuditReport() && lastAuditSummary(); as audit) {
+    <section aria-label="ڕاپۆرتی پشکنینی ڕێنووس و ڕێزمانی سۆرانی"
+             class="p-4 rounded-2xl bg-sky-950/35 border border-sky-500/35 space-y-2.5 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 font-bold text-sky-200">
+          <span class="material-icons text-base text-sky-400">spellcheck</span>
+          <span>پشکنینی گشتگیری ڕێنووس و ڕێزمانی سۆرانی ({{ audit.checkedChaptersCount }} بەش)</span>
+          <span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-emerald-300 font-mono">
+            {{ audit.totalFixes }} چاکسازی لە {{ audit.affectedChaptersCount }} بەشدا
+          </span>
+        </div>
+        <button type="button" (click)="showAuditReport.set(false)" aria-label="داخستنی ڕاپۆرتی ڕێنووس"
+                class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs">داخستن ✕</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        @for (ch of audit.chapters; track ch.id) {
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-start justify-between gap-2">
+            <div class="min-w-0 space-y-0.5">
+              <div class="font-bold text-slate-100 truncate">#{{ ch.id }} {{ ch.title }}</div>
+              @if (ch.appliedNotes.length) {
+                <div class="text-[11px] text-slate-400 truncate">{{ ch.appliedNotes.join(' • ') }}</div>
+              } @else {
+                <div class="text-[11px] text-emerald-400">پاک و بێهەڵەیە</div>
+              }
+            </div>
+            <span class="shrink-0 font-mono text-[11px] px-2 py-0.5 rounded bg-slate-800 text-sky-300">
+              {{ ch.totalFixes }} چاکسازی
+            </span>
+          </div>
+        }
+      </div>
+    </section>
+  }
+
+  @if (parts().length === 0) {
+    <div class="p-8 rounded-2xl bg-slate-900/80 border border-slate-800 text-center space-y-4">
+      <span class="material-icons text-4xl text-amber-300">view_list</span>
+      <div class="space-y-1">
+        <h4 class="text-sm font-bold text-slate-100">هێشتا هیچ بەشێک بۆ پێڕستەکە دروست نەکراوە</h4>
+        <p class="text-xs text-slate-400">لە پەنجەرەی یەکەم ناونیشان و زانیارییەکان پڕبکەرەوە تا AI پێڕستەکەت بۆ دابڕێژێت، یان لێرەوە بەشێکی نوێ بە دەست زیاد بکە.</p>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button type="button" (click)="activeWindow.set('window1')" class="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5">
+          <span class="material-icons text-sm">tune</span><span>چوونە پەنجەرەی یەکەم</span>
+        </button>
+        <button type="button" (click)="addNewPartManual()" class="min-h-[40px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
+          <span class="material-icons text-sm">add</span><span>زیادکردنی بەشی یەکەم</span>
+        </button>
+      </div>
+    </div>
+  }
+
+  <div class="flex flex-col gap-3">
+    @for (part of parts(); track part.id; let idx = $index) {
+      <div [class]="'p-3.5 sm:p-4 rounded-2xl border transition-all flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ' + ((part.status === 'completed' || part.status === 'humanized') ? 'bg-emerald-950/30 border-emerald-600/50' : (part.status === 'writing' || part.status === 'humanizing') ? 'bg-amber-950/30 border-amber-500 animate-pulse' : part.status === 'error' ? 'bg-rose-950/40 border-rose-500' : 'bg-slate-900/80 border-slate-800')">
+        <div class="flex items-start gap-3 flex-1 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex flex-col items-center justify-center text-xs font-black text-amber-300 shrink-0">
+            <span>#{{ part.id }}</span><span class="material-icons text-[12px] text-emerald-400">link</span>
+          </div>
+          <div class="space-y-1 flex-1 min-w-0">
+            <input type="text" [value]="part.title" (input)="updatePartTitle(idx, readVal($event))" [attr.aria-label]="'ناونیشانی بەشی ' + part.id"
+                   class="w-full bg-transparent font-bold text-sm md:text-base text-white focus:outline-none focus:border-b border-emerald-500" />
+            @if (part.axisTitle) { <p class="text-[11px] text-amber-200/90 font-medium truncate">تەوەر: {{ part.axisTitle }}</p> }
+            @if (part.subBranches?.length) { <p class="text-[10px] text-slate-400 leading-relaxed">لقەکان: {{ part.subBranches?.join(' • ') }}</p> }
+            <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+              <span>ئامانج: {{ part.targetPages }} لاپەڕە ({{ part.targetWords }} وشە)</span><span>•</span>
+              <span class="text-emerald-300 font-bold">نووسراو: {{ part.wordCount }} وشە</span><span>•</span>
+              @if (part.status === 'pending') { <span>چاوەڕوانە</span> }
+              @if (part.status === 'writing') { <span class="text-amber-300 font-bold">لە قۆناغی نووسیندایە... ⏳</span> }
+              @if (part.status === 'completed') { <span class="text-emerald-400 font-bold">تەواوبوو ✅</span> }
+              @if (part.status === 'humanizing') { <span class="text-purple-300 font-bold">لە قۆناغی هیومانایزدایە... ✨</span> }
+              @if (part.status === 'humanized') { <span class="text-sky-400 font-bold">هیومانایزکراو ✨</span> }
+              @if (part.status === 'error') { <span class="text-rose-400 font-bold">هەڵە: {{ part.errorMsg }}</span> }
+              @if (countOpenNotes(part) > 0) {
+                <span>•</span>
+                <span class="text-amber-300 font-bold font-mono tabular-nums">تێبینیی سەرپەرشتیار: {{ countOpenNotes(part) }}</span>
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+          <button type="button" (click)="openPartInspector(part)" aria-label="بینین و پێداچوونەوەی دەقی بەش" title="بینین و پێداچوونەوەی ڕەخنەگر"
+                  [class]="'min-h-[40px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1 transition-all ' + (part.content ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white shadow-lg' : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300')">
+            <span class="material-icons text-base">visibility</span><span>بینین</span>
+          </button>
+          <button type="button" (click)="movePartOrder(idx,-1)" [disabled]="isBusyWriting() || idx === 0" aria-label="سەرخستنی بەش" title="سەرخستن"
+                  class="min-w-[38px] min-h-[40px] p-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-300 text-xs">↑</button>
+          <button type="button" (click)="movePartOrder(idx,1)" [disabled]="isBusyWriting() || idx === parts().length - 1" aria-label="داگرتنی بەش" title="داگرتن"
+                  class="min-w-[38px] min-h-[40px] p-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-300 text-xs">↓</button>
+          <button type="button" (click)="removePartManual(idx)" [disabled]="isBusyWriting()" aria-label="سڕینەوەی بەش" title="سڕینەوەی بەش"
+                  class="min-w-[38px] min-h-[40px] p-2 rounded-xl bg-slate-800 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-rose-300 text-xs">✕</button>
+          @if (part.status === 'writing' || part.status === 'humanizing') {
+            <button type="button" (click)="cancelActiveWriting()" aria-label="وەستاندنی پرۆسەی بەش"
+                    class="min-h-[40px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1">
+              <span class="material-icons text-sm">stop_circle</span><span>وەستاندن</span>
+            </button>
+          } @else {
+            @if (part.content.trim()) {
+              <button type="button" (click)="humanizeSinglePart(idx)" [disabled]="isBusyWriting()" aria-label="هیومانایزکردنی ئەم بەشە"
+                      class="min-h-[40px] px-2.5 py-2 rounded-xl bg-purple-800/80 hover:bg-purple-700 disabled:opacity-40 disabled:cursor-not-allowed text-purple-100 text-xs font-bold flex items-center gap-1">
+                <span class="material-icons text-sm">auto_awesome</span><span>هیومانایز</span>
+              </button>
+            }
+            <button type="button" (click)="writeSinglePart(idx)" [disabled]="isBusyWriting()" aria-label="نووسینی ئەم بەشە"
+                    class="min-h-[40px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1">
+              <span class="material-icons text-sm">edit_note</span><span>نووسین</span>
+            </button>
+          }
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- Bottom Action Bar (Touch-Friendly & 360px Mobile RTL Safe) -->
+  <div role="toolbar" aria-label="کردارە خێراکانی نووسین و هەناردەکردن"
+       class="fixed bottom-3 inset-x-0 mx-auto z-40 w-[calc(100%-1rem)] max-w-5xl px-3 py-2 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-emerald-500/40 shadow-2xl flex flex-wrap items-center justify-center gap-2">
+    <button type="button" (click)="reviewStructureAndTitles()" [disabled]="isBusyWriting() || parts().length === 0" aria-label="پێداچوونەوەی پێکهاتە"
+            class="min-h-[42px] px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 shadow">
+      <span class="material-icons text-base">auto_fix_high</span>
+      <span>{{ isReviewingStructure() ? 'بەهێزکردن...' : 'پێداچوونەوەی پێکهاتە' }}</span>
+    </button>
+
+    <button type="button" (click)="toggleAutoWrite()" [disabled]="!isAutoWriting() && (isBusyWriting() || parts().length === 0)" aria-label="ئۆتۆڕایت"
+            [class]="'min-h-[42px] px-4 py-2 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 shadow ' + (isAutoWriting() ? 'bg-rose-600 hover:bg-rose-500 animate-pulse' : 'bg-emerald-600 hover:bg-emerald-500')">
+      <span class="material-icons text-base">{{ isAutoWriting() ? 'pause_circle' : 'play_circle' }}</span>
+      <span>{{ isAutoWriting() ? 'وەستاندنی ئۆتۆڕایت' : 'ئۆتۆڕایت' }}</span>
+    </button>
+
+    <button type="button" (click)="toggleAutoHumanize()" [disabled]="!isAutoHumanizing() && (isBusyWriting() || !hasWrittenParts())" aria-label="ئۆتۆهیومانایز"
+            [class]="'min-h-[42px] px-3 py-2 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 shadow ' + (isAutoHumanizing() ? 'bg-rose-600 hover:bg-rose-500 animate-pulse' : 'bg-purple-700 hover:bg-purple-600')">
+      <span class="material-icons text-base">{{ isAutoHumanizing() ? 'stop_circle' : 'auto_awesome' }}</span>
+      <span>{{ isAutoHumanizing() ? 'وەستاندنی هیومانایز' : 'ئۆتۆهیومانایز' }}</span>
+    </button>
+
+    @if (canStopWriting() && !isAutoWriting() && !isAutoHumanizing()) {
+      <button type="button" (click)="cancelActiveWriting()" aria-label="وەستاندنی نووسینی چالاک"
+              class="min-h-[42px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1 shadow">
+        <span class="material-icons text-base">stop_circle</span><span>وەستاندن</span>
+      </button>
+    }
+
+    <div class="flex items-center gap-1.5">
+      <button type="button" (click)="saveAllAsBook('word')" [disabled]="!hasWrittenParts()" aria-label="هەناردەکردنی Word (.docx)"
+              class="min-h-[42px] px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1 shadow">
+        <span class="material-icons text-base">description</span><span>سەیڤ ئۆڵ (Word)</span>
+      </button>
+      <button type="button" (click)="saveAllAsBook('pdf')" [disabled]="!hasWrittenParts()" aria-label="چاپ و هەناردەکردنی PDF"
+              class="min-h-[42px] px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1 shadow">
+        <span class="material-icons text-base">picture_as_pdf</span><span>PDF</span>
+      </button>
+      <button type="button" (click)="isPublishingStudioOpen.set(true)" aria-label="ستۆدیۆی چاپ و بڵاوکردنەوەی زانستی" class="min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1 shadow"><span class="material-icons text-base">publish</span><span>ستۆدیۆی چاپ</span></button>
+    </div>
+  </div>
+</main>

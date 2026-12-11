@@ -3,6 +3,10 @@ import { requireRole, ExtendedAuthRequest } from './middleware/rbac.middleware';
 import { requireAuth } from '../middleware/auth';
 import { GoogleGenAI } from '@google/genai';
 import { crawlerEngine } from '../services/crawler-engine';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../lib/gemini/gemini-model-config.helper';
 
 export function createLibraryRouter(getGeminiClient: () => GoogleGenAI): Router {
   const router = Router();
@@ -62,12 +66,12 @@ export function createLibraryRouter(getGeminiClient: () => GoogleGenAI): Router 
 }`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           responseMimeType: 'application/json',
           temperature: 0.3
-        }
+        })
       });
 
       const responseText = response.text || '{}';
@@ -138,12 +142,12 @@ export function createLibraryRouter(getGeminiClient: () => GoogleGenAI): Router 
       const prompt = 'OCR ـی ئەم وێنەی لاپەڕەی بەڵگەنامە بکە. تەنها ئەو دەقەی بە ڕاستی لە وێنەکەدا دەبینرێت بنووسە. هیچ وشە، ڕستە، سەرچاوە یان زانیارییەکی خەیاڵی زیاد مەکە. هێڵبەندی و ژمارەکانی لاپەڕە تا ئەوەی دەتوانیت بپارێزە.';
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: [
           { inlineData: { mimeType, data } },
           { text: prompt }
         ],
-        config: { temperature: 0.1 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, { temperature: 0.1 })
       });
 
       const text = response.text?.trim();

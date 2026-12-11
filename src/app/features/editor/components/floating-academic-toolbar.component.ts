@@ -30,7 +30,8 @@ export interface MarkupOption {
       
       <!-- Collapsed Floating Pill Trigger -->
       @if (!isExpanded()) {
-        <div class="flex items-center gap-2 bg-stone-900/95 text-stone-100 p-2 pl-3 rounded-full border border-amber-500/40 shadow-2xl backdrop-blur-md hover:border-amber-400 transition-all cursor-pointer select-none"
+        <button type="button"
+             class="flex items-center gap-2 bg-stone-900/95 text-stone-100 p-2 pl-3 rounded-full border border-amber-500/40 shadow-2xl backdrop-blur-md hover:border-amber-400 transition-all cursor-pointer select-none"
              (click)="toggleExpanded()"
              title="کردنەوەی شریتی ئامرازی سەرچاوەدانان و مارکئەپی ئەکادیمی">
           <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-amber-500 to-amber-700 text-stone-950 flex items-center justify-center font-bold shadow-sm">
@@ -41,7 +42,7 @@ export interface MarkupOption {
             <span class="bg-stone-800 text-stone-200 px-2 py-0.5 rounded text-[10px] font-mono border border-stone-700">{{ activeStyle() }}</span>
           </div>
           <mat-icon class="!text-sm text-stone-400 mr-1">unfold_more</mat-icon>
-        </div>
+        </button>
       } @else {
         <!-- Expanded Floating Toolbar Dock -->
         <div class="bg-stone-900/95 text-stone-100 rounded-2xl border border-stone-700/80 shadow-2xl p-4 backdrop-blur-xl w-full max-w-2xl space-y-3.5 transition-all">

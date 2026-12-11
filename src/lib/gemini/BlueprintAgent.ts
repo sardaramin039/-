@@ -10,71 +10,25 @@ import { GeminiCoreEngine } from "./CoreEngine";
 import { getHundredPointsAcademicDirective } from "./HundredAcademicRevolution";
 import { getSupremeDoctoralDirective, getDomainSpecificDirectives } from "./SupremeAcademicEncyclopedia111";
 
-export interface SubSectionPlan {
-  code: string;
-  title: string;
-  targetWords: number;
-  microTopicsToCover: string[];
-  transitionFromPreviousGoal: string;
-  transitionToNextGoal: string;
-}
+import {
+  SubSectionPlan,
+  SectionPlan,
+  ChapterPlan,
+  GlossaryTermItem,
+  TocEntry,
+  AcademicBlueprint,
+  RawBlueprintPayload,
+  WindowWithAcademicMatrix
+} from "./blueprint-types";
 
-export interface SectionPlan {
-  title: string;
-  axisCentralArgument: string;
-  axisIntroBridge: string;
-  targetWords: number;
-  subSections: SubSectionPlan[];
-}
-
-export interface ChapterPlan {
-  chapterType: "intro" | "core" | "conclusion";
-  title: string;
-  chapterObjective: string;
-  chapterOpeningBridge: string;
-  chapterClosingSynthesisGoal: string;
-  targetWords: number;
-  sections: SectionPlan[];
-}
-
-export interface GlossaryTermItem {
-  termKurdish: string;
-  termEnglish: string;
-  termArabic: string;
-  scholarlyDefinition: string;
-}
-
-export interface TocEntry {
-  levelType: "front" | "chapter" | "section" | "subsection" | "end";
-  title: string;
-  pageLabel: string;
-}
-
-export interface AcademicBlueprint {
-  level: AcademicLevel;
-  domainName: string;
-  titleAnalysis: {
-    coreSubject: string;
-    primaryDimension: string;
-    secondaryDimension: string;
-    recommendedApproach: string;
-    centralThesisThread: string;
-    lockedTerminology: string[];
-  };
-  frontMatterAndIntro: {
-    dedicationMarkdown: string;
-    acknowledgmentMarkdown: string;
-    abstractKurdish: string;
-    abstractEnglish: string;
-    abstractArabic: string;
-    fullIntroductionMarkdown: string;
-  };
-  tocMarkdown: string;
-  tocEntries: TocEntry[];
-  chapters: ChapterPlan[];
-  glossaryTerms: GlossaryTermItem[];
-  glossaryMarkdown: string;
-}
+export type {
+  SubSectionPlan,
+  SectionPlan,
+  ChapterPlan,
+  GlossaryTermItem,
+  TocEntry,
+  AcademicBlueprint
+};
 
 function buildControlDirectives(config: Record<string, unknown> | null): string {
   if (!config) return "";
@@ -87,7 +41,7 @@ function buildControlDirectives(config: Record<string, unknown> | null): string 
     blocks.push(`ئەم پێڕستە و پەیوەندیی پلەبەندییەکانی بە دەقاودەق جێبەجێ بکە:\n${text("customOutlineText")}`);
   }
   if (config["dialecticModeEnabled"] === true) {
-    blocks.push("هەر تەوەرێک لە تێز، دژەتێز و سێنتێزدا شیکەرەوە.");
+    blocks.push("هەر تەوەرێک بە شێوازی دیالێکتیکیی قووڵ (ئارگومێنت، دژە-ئارگومێنت و کۆبەندی ڕەخنەیی) شیکەرەوە بێ نووسینی وشە قاڵبکراوەکانی (تێز، دژەتێز، سێنتێز).");
   }
   if (config["writerCriticReviewerEnabled"] === true) {
     blocks.push("پێش دەرکردنی blueprint، نووسین و ڕەخنەی میتۆدی و پێداچوونەوەی زمانەوانی جێبەجێ بکە.");
@@ -246,10 +200,12 @@ function formatTocLine(title: string, pageLabel: string, indentSpaces = 0): stri
 
 export function buildFormattedKurdishTOC(
   level: AcademicLevel,
-  chapters: ChapterPlan[]
+  chapters: ChapterPlan[],
+  targetWordCount?: number
 ): { tocMarkdown: string; tocEntries: TocEntry[] } {
   const profile = LEVEL_PROFILES[level];
-  const wordsPerPage = 350;
+  const scale = targetWordCount && targetWordCount > 0 ? targetWordCount / Math.max(1, profile.structure.totalWords) : 1;
+  const wordsPerPage = 300;
   const entries: TocEntry[] = [];
   const lines: string[] = [];
 
@@ -273,7 +229,7 @@ export function buildFormattedKurdishTOC(
   entries.push({ levelType: "front", title: introTitle, pageLabel: toKurdishDigits(currentPage) });
   lines.push(formatTocLine(introTitle, toKurdishDigits(currentPage), 0));
 
-  currentPage += Math.max(1, Math.round(profile.structure.introWords / wordsPerPage));
+  currentPage += Math.max(1, Math.round((profile.structure.introWords * scale) / wordsPerPage));
 
   for (const ch of chapters) {
     const chPage = toKurdishDigits(currentPage);
@@ -300,13 +256,13 @@ export function buildFormattedKurdishTOC(
   const concPage = toKurdishDigits(currentPage);
   entries.push({ levelType: "end", title: conclusionTitle, pageLabel: concPage });
   lines.push(formatTocLine(conclusionTitle, concPage, 0));
-  currentPage += Math.max(1, Math.round((profile.structure.conclusionWords * 0.6) / wordsPerPage));
+  currentPage += Math.max(1, Math.round((profile.structure.conclusionWords * scale * 0.6) / wordsPerPage));
 
   const recTitle = level === "school" ? "پێشنیار و سوودەکان" : "ڕاسپاردە و پێشنیارەکان";
   const recPage = toKurdishDigits(currentPage);
   entries.push({ levelType: "end", title: recTitle, pageLabel: recPage });
   lines.push(formatTocLine(recTitle, recPage, 0));
-  currentPage += Math.max(1, Math.round((profile.structure.conclusionWords * 0.4) / wordsPerPage));
+  currentPage += Math.max(1, Math.round((profile.structure.conclusionWords * scale * 0.4) / wordsPerPage));
 
   const glossTitle = "فەرهەنگۆکی زاراوە زانستییەکان (Glossary)";
   const glossPage = toKurdishDigits(currentPage);
@@ -356,18 +312,23 @@ export async function buildLevelCalibratedBlueprint(
     groundedContext = "";
   }
 
-  const matrixContext = typeof window !== "undefined" ? (window as any).__MAM_ACADEMIC_MATRIX__ : null;
-  const matrixConfig = academicControls || matrixContext?.config || null;
+  const matrixContext =
+    typeof window !== "undefined"
+      ? (window as unknown as WindowWithAcademicMatrix).__MAM_ACADEMIC_MATRIX__ || null
+      : null;
+  const matrixConfig = (academicControls || matrixContext?.config || null) as Record<string, unknown> | null;
   const matrixDirectives = matrixContext?.getDirectives?.() || buildControlDirectives(matrixConfig);
 
   let outlineDirective = "";
-  if (matrixConfig?.customOutlineEnabled && matrixConfig?.customOutlineText?.trim()) {
-    outlineDirective = `\n[قوفڵی پێڕستی تایبەتی توێژەر]: دەبێت بە تەواوی نەخشەی بەشەکان لەسەر بنەمای ئەم پێڕستە دروست بکەیت:\n${matrixConfig.customOutlineText.trim()}\n`;
+  const customOutlineVal = typeof matrixConfig?.["customOutlineText"] === "string" ? matrixConfig["customOutlineText"].trim() : "";
+  if (matrixConfig?.["customOutlineEnabled"] === true && customOutlineVal) {
+    outlineDirective = `\n[قوفڵی پێڕستی تایبەتی توێژەر]: دەبێت بە تەواوی نەخشەی بەشەکان لەسەر بنەمای ئەم پێڕستە دروست بکەیت:\n${customOutlineVal}\n`;
   }
 
   let sourcesDirective = "";
-  if (matrixConfig?.customSourcesEnabled && matrixConfig?.customSourcesList?.trim()) {
-    sourcesDirective = `\n[قوفڵی سەرچاوە تایبەتەکان]: تەنها و تەنها ئەم سەرچاوانەی خوارەوە بەکاربهێنە بۆ چوارچێوەی فەرهەنگۆک و بابەتەکە:\n${matrixConfig.customSourcesList.trim()}\n`;
+  const customSourcesVal = typeof matrixConfig?.["customSourcesList"] === "string" ? matrixConfig["customSourcesList"].trim() : "";
+  if (matrixConfig?.["customSourcesEnabled"] === true && customSourcesVal) {
+    sourcesDirective = `\n[قوفڵی سەرچاوە تایبەتەکان]: تەنها و تەنها ئەم سەرچاوانەی خوارەوە بەکاربهێنە بۆ چوارچێوەی فەرهەنگۆک و بابەتەکە:\n${customSourcesVal}\n`;
   }
 
   const requestedChapterCount = Number.isFinite(Number(targetChapters))
@@ -398,7 +359,7 @@ ${getDomainSpecificDirectives(title, discipline || domain.kurdishName)}
 - لانیکەم ١٢ زاراوەی سەرەکیی بابەتەکە لە بەشی فەرهەنگۆک (glossaryTerms) بە کوردی، ئینگلیزی، عەرەبی و پێناسەی وردی زانستییەوە بنووسە.
 `;
 
-  const parsed = await engine.generate<any>({
+  const parsed = await engine.generate<RawBlueprintPayload>({
     mode: "deep_thinking",
     systemInstruction,
     prompt: `ناونیشانی داواکراو: "${title}"\nئاست: ${profile.kurdishTitle}\nبوار: ${domain.kurdishName}\n${
@@ -416,36 +377,47 @@ ${getDomainSpecificDirectives(title, discipline || domain.kurdishName)}
     topK: 40
   });
 
-  const coreWordsTotal =
-    profile.structure.totalWords - (profile.structure.introWords + profile.structure.conclusionWords);
-  const wordsPerChapter = Math.round(coreWordsTotal / profile.structure.coreChaptersCount);
-  const wordsPerSection = Math.round(wordsPerChapter / profile.structure.sectionsPerChapter);
-  const wordsPerSubSection = Math.round(wordsPerSection / profile.structure.subSectionsPerSection);
+  const scale = requestedWordCount / Math.max(1, profile.structure.totalWords);
+  const scaledFrontAndBack = Math.round((profile.structure.introWords + profile.structure.conclusionWords) * scale);
+  const coreWordsTotal = Math.max(400, requestedWordCount - scaledFrontAndBack);
+  const rawChapters = Array.isArray(parsed.chapters) ? parsed.chapters : [];
+  const effectiveChaptersCount = Math.max(1, rawChapters.length || requestedChapterCount);
+  const wordsPerChapter = Math.max(250, Math.round(coreWordsTotal / effectiveChaptersCount));
 
-  const calibratedChapters: ChapterPlan[] = (parsed.chapters || []).map((ch: any) => ({
-    chapterType: "core",
-    title: normalizeKurdishAcademicProse(ch.title),
-    chapterObjective: normalizeKurdishAcademicProse(ch.chapterObjective || ""),
-    chapterOpeningBridge: normalizeKurdishAcademicProse(ch.chapterOpeningBridge || ""),
-    chapterClosingSynthesisGoal: normalizeKurdishAcademicProse(ch.chapterClosingSynthesisGoal || ""),
-    targetWords: wordsPerChapter,
-    sections: (ch.sections || []).map((sec: any) => ({
-      title: normalizeKurdishAcademicProse(sec.title),
-      axisCentralArgument: normalizeKurdishAcademicProse(sec.axisCentralArgument || ""),
-      axisIntroBridge: normalizeKurdishAcademicProse(sec.axisIntroBridge || ""),
-      targetWords: wordsPerSection,
-      subSections: (sec.subSections || []).map((sub: any) => ({
-        code: sub.code,
-        title: normalizeKurdishAcademicProse(sub.title),
-        targetWords: wordsPerSubSection,
-        microTopicsToCover: (sub.microTopicsToCover || []).map((m: string) => normalizeKurdishAcademicProse(m)),
-        transitionFromPreviousGoal: normalizeKurdishAcademicProse(sub.transitionFromPreviousGoal || ""),
-        transitionToNextGoal: normalizeKurdishAcademicProse(sub.transitionToNextGoal || "")
-      }))
-    }))
-  }));
+  const calibratedChapters: ChapterPlan[] = rawChapters.map((ch) => {
+    const rawSections = Array.isArray(ch.sections) ? ch.sections : [];
+    const secCount = Math.max(1, rawSections.length || profile.structure.sectionsPerChapter);
+    const wordsPerSection = Math.max(150, Math.round(wordsPerChapter / secCount));
+    return {
+      chapterType: "core",
+      title: normalizeKurdishAcademicProse(ch.title || ""),
+      chapterObjective: normalizeKurdishAcademicProse(ch.chapterObjective || ""),
+      chapterOpeningBridge: normalizeKurdishAcademicProse(ch.chapterOpeningBridge || ""),
+      chapterClosingSynthesisGoal: normalizeKurdishAcademicProse(ch.chapterClosingSynthesisGoal || ""),
+      targetWords: wordsPerChapter,
+      sections: rawSections.map((sec) => {
+        const rawSubs = Array.isArray(sec.subSections) ? sec.subSections : [];
+        const subCount = Math.max(1, rawSubs.length || profile.structure.subSectionsPerSection);
+        const wordsPerSubSection = Math.max(120, Math.round(wordsPerSection / subCount));
+        return {
+          title: normalizeKurdishAcademicProse(sec.title || ""),
+          axisCentralArgument: normalizeKurdishAcademicProse(sec.axisCentralArgument || ""),
+          axisIntroBridge: normalizeKurdishAcademicProse(sec.axisIntroBridge || ""),
+          targetWords: wordsPerSection,
+          subSections: rawSubs.map((sub) => ({
+            code: sub.code || "",
+            title: normalizeKurdishAcademicProse(sub.title || ""),
+            targetWords: wordsPerSubSection,
+            microTopicsToCover: (sub.microTopicsToCover || []).map((m) => normalizeKurdishAcademicProse(m)),
+            transitionFromPreviousGoal: normalizeKurdishAcademicProse(sub.transitionFromPreviousGoal || ""),
+            transitionToNextGoal: normalizeKurdishAcademicProse(sub.transitionToNextGoal || "")
+          }))
+        };
+      })
+    };
+  });
 
-  const { tocMarkdown, tocEntries } = buildFormattedKurdishTOC(level, calibratedChapters);
+  const { tocMarkdown, tocEntries } = buildFormattedKurdishTOC(level, calibratedChapters, requestedWordCount);
   const glossaryTerms: GlossaryTermItem[] = parsed.glossaryTerms || [];
 
   return {

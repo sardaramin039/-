@@ -91,7 +91,11 @@
             
             <!-- Chapter Item Header (Level 1) -->
             <div 
+              role="button"
+              tabindex="0"
               (click)="selectChapter(ch.id)"
+              (keydown.enter)="selectChapter(ch.id)"
+              (keydown.space)="$event.preventDefault(); selectChapter(ch.id)"
               class="p-3 bg-stone-50 hover:bg-amber-50/50 cursor-pointer flex items-center justify-between flex-wrap gap-2 transition-colors border-b border-stone-200"
               [class.bg-amber-50]="activeChapter()?.id === ch.id">
               

@@ -12,14 +12,27 @@ import {
   getResponseText,
   registerGeminiEvolutionMultimodalRoutes
 } from './gemini-evolution-multimodal.routes';
-import { DEFAULT_GEMINI_PRIMARY_MODEL, normalizeGeminiModel } from '../../lib/gemini/gemini-model-config.helper';
+import { registerGeminiAnalyticsRoutes } from './gemini-analytics.routes';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  normalizeGeminiModel,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export function createGeminiEvolutionRouter(): Router {
   const router = Router();
 
   router.get('/key-status', (_req, res) => {
-    const keyCount = apiConfigService.getApiKeys().length;
-    res.json({ success: true, configured: keyCount > 0, keyCount });
+    const rotation = apiConfigService.getRotationStatus();
+    res.json({
+      success: true,
+      configured: rotation.keyCount > 0,
+      keyCount: rotation.keyCount,
+      rotationMode: rotation.mode,
+      nextKeySlot: rotation.nextSlot,
+      cooldownCount: rotation.cooldownCount,
+      slots: rotation.slots
+    });
   });
 
   router.get('/models', async (_req, res) => {
@@ -368,13 +381,17 @@ export function createGeminiEvolutionRouter(): Router {
         return;
       } catch {
         const ai = getGeminiClient();
-        const config: Record<string, unknown> = {
+        const rawConfig: Record<string, unknown> = {
           maxOutputTokens: Number(maxOutputTokens) || 8192
         };
-        if (systemInstruction) config['systemInstruction'] = String(systemInstruction);
+        if (systemInstruction) rawConfig['systemInstruction'] = String(systemInstruction);
         if (temperature !== undefined && Number.isFinite(Number(temperature))) {
-          config['temperature'] = Number(temperature);
+          rawConfig['temperature'] = Number(temperature);
         }
+        if (Number(thinkingTokens) > 0) {
+          rawConfig['thinkingConfig'] = { thinkingBudget: Number(thinkingTokens) };
+        }
+        const config = sanitizeGeminiConfigForModel(safeModel, rawConfig);
         const response = await ai.models.generateContent({
           model: safeModel,
           contents: prompt,
@@ -405,19 +422,8 @@ export function createGeminiEvolutionRouter(): Router {
       res.flushHeaders();
 
       const targetModel = normalizeGeminiModel(String(model || ''));
+      let hasEmittedChunk = false;
       try {
-        const ai = getGeminiClient();
-        const responseStream = await ai.models.generateContentStream({
-          model: targetModel,
-          contents: prompt,
-          config: systemInstruction ? { systemInstruction: String(systemInstruction) } : undefined
-        });
-        for await (const chunk of responseStream) {
-          if (chunk.text && !res.destroyed && !res.writableEnded) {
-            res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
-          }
-        }
-      } catch {
         const coreEngine = GeminiCoreEngine.getInstance();
         await coreEngine.generateStream(
           {
@@ -429,11 +435,29 @@ export function createGeminiEvolutionRouter(): Router {
           {
             onTextChunk: (delta) => {
               if (delta && !res.destroyed && !res.writableEnded) {
+                hasEmittedChunk = true;
                 res.write(`data: ${JSON.stringify({ text: delta })}\n\n`);
               }
             }
           }
         );
+      } catch (streamErr) {
+        if (hasEmittedChunk) throw streamErr;
+        const ai = getGeminiClient();
+        const config = sanitizeGeminiConfigForModel(
+          targetModel,
+          systemInstruction ? { systemInstruction: String(systemInstruction) } : undefined
+        );
+        const responseStream = await ai.models.generateContentStream({
+          model: targetModel,
+          contents: prompt,
+          config
+        });
+        for await (const chunk of responseStream) {
+          if (chunk.text && !res.destroyed && !res.writableEnded) {
+            res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
+          }
+        }
       }
 
       if (!res.destroyed && !res.writableEnded) {
@@ -453,6 +477,7 @@ export function createGeminiEvolutionRouter(): Router {
   });
 
   registerGeminiEvolutionMultimodalRoutes(router);
+  registerGeminiAnalyticsRoutes(router);
 
   return router;
 }

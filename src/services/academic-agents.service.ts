@@ -1,4 +1,8 @@
 import { getGeminiClient } from '../server/services/gemini.service';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../lib/gemini/gemini-model-config.helper';
 
 export interface AcademicAgentInfo {
   id: string;
@@ -102,7 +106,7 @@ export class AcademicAgentsService {
       // never as an unhandled error or a fabricated successful analysis.
       const client = this.getClient();
       const response = await client.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: [
           {
             role: 'user',
@@ -115,10 +119,10 @@ export class AcademicAgentsService {
             ],
           },
         ],
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           systemInstruction,
           temperature: 0.3,
-        },
+        }),
       });
 
       const responseText = (response as { text?: string }).text;

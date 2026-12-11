@@ -84,7 +84,7 @@ export class DynamicBookOutlineDesignerComponent {
   newQuestionInput = signal<string>('');
 
   targetPages = signal<number>(50);
-  wordsPerPage = signal<number>(350);
+  wordsPerPage = signal<number>(300);
   subtopicsPerChapter = signal<number>(4);
 
   totalWordsBudget = computed(() => this.targetPages() * this.wordsPerPage());
@@ -165,7 +165,7 @@ export class DynamicBookOutlineDesignerComponent {
       this.subtopicsPerChapter.set(4);
     } else if (preset === 'book') {
       this.targetPages.set(120);
-      this.wordsPerPage.set(350);
+      this.wordsPerPage.set(300);
       this.subtopicsPerChapter.set(5);
     } else {
       this.targetPages.set(40);

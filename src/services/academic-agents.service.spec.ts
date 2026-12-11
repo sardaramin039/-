@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getGeminiClient: vi.fn(),
@@ -14,9 +14,15 @@ import { academicAgentsService } from './academic-agents.service';
 describe('AcademicAgentsService failure honesty', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     mocks.getGeminiClient.mockReturnValue({
       models: { generateContent: mocks.generateContent }
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('returns generated status only when the provider returns text', async () => {

@@ -85,21 +85,21 @@ import { GeminiRequestManagerService } from '../../services/gemini-request-manag
             <div class="flex gap-2">
               <button
                 type="button"
-                (click)="geminiManager.setPreferredModel('gemini-2.5-flash')"
-                [class]="geminiManager.preferredModel() === 'gemini-2.5-flash' 
+                (click)="geminiManager.setPreferredModel('gemini-4-hydrogen')"
+                [class]="geminiManager.preferredModel() === 'gemini-4-hydrogen' 
                   ? 'bg-amber-600 text-white font-bold border-amber-500' 
                   : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-750'"
                 class="px-3 py-1.5 rounded-lg border text-xs cursor-pointer transition">
-                gemini-2.5-flash
+                gemini-4-hydrogen
               </button>
               <button
                 type="button"
-                (click)="geminiManager.setPreferredModel('gemini-2.5-pro')"
-                [class]="geminiManager.preferredModel() === 'gemini-2.5-pro' 
+                (click)="geminiManager.setPreferredModel('gemini-3.1-flash-lite')"
+                [class]="geminiManager.preferredModel() === 'gemini-3.1-flash-lite' 
                   ? 'bg-amber-600 text-white font-bold border-amber-500' 
                   : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-750'"
                 class="px-3 py-1.5 rounded-lg border text-xs cursor-pointer transition">
-                gemini-2.5-pro
+                gemini-3.1-flash-lite
               </button>
             </div>
           </div>

@@ -176,7 +176,7 @@ export class MamBookLibraryComponent {
           : 'ئەمە بەشی یەکەمی کتێبە.';
         const controls: string[] = [];
         if (form.get('roleCritic')?.value) controls.push('ڕۆڵەکانی نووسەر، ڕەخنەگر و پێداچوونەوە بە نۆرە جێبەجێ بکە؛ کێشەکان چاک بکە پێش دەرکردنی دەق.');
-        if (form.get('dialectThesis')?.value) controls.push('هەر بڕگەیەک بە تێز، دژەتێز و سێنتێزی ڕەخنەیی ڕێک بخە.');
+        if (form.get('dialectThesis')?.value) controls.push('هەر بڕگەیەک بە شێوازی دیالێکتیکی ڕەخنەیی (ئارگومێنت، دژە-ئارگومێنت و کۆبەندی) ڕێک بخە بێ نووسینی وشە قاڵبکراوەکانی (تێز، دژەتێز، سێنتێز).');
         if (this.copyStyleOn() && String(form.get('copyStyleText')?.value || '').trim()) controls.push(`تایبەتمەندییەکانی شێوازی ئەم نموونەیە وەربگرە، بەڵام دەقەکە لە خۆت دروست بکە:\n${form.get('copyStyleText')?.value}`);
         if (this.comparisonOn()) controls.push(`بەراورد لەسەر ئەم تەوەرە بکە: ${form.get('compareAspect')?.value || ''}\nسەرچاوەی یەکەم:\n${form.get('compareFile1')?.value || ''}\nسەرچاوەی دووەم:\n${form.get('compareFile2')?.value || ''}`);
         if (form.get('customSourcesOn')?.value) controls.push(`قوفڵی سەرچاوە: تەنها لەم لیستە سەرچاوە بدە و هیچ سەرچاوەیەکی تر زیاد مەکە:\n${form.get('customSourcesText')?.value}`);

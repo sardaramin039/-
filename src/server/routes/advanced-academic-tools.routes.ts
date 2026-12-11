@@ -24,6 +24,10 @@ import {
   SYSTEM_PROMPT_SUMMARIZE_THESIS_CONTEXT, 
   SYSTEM_PROMPT_ANONYMIZE_DATA 
 } from '../../prompts/system-prompts';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export function createAdvancedAcademicToolsRouter(getGeminiClient: () => GoogleGenAI): Router {
   const router = Router();
@@ -39,9 +43,12 @@ export function createAdvancedAcademicToolsRouter(getGeminiClient: () => GoogleG
       const prompt = `خشتەی کاتیی کارکردن (Timeline) بۆ تێزی زانستیی لەسەر بابەت: "${topic}" بۆ ماوەی ${durationMonths} مانگ بنووسە بە JSON.`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: { responseMimeType: 'application/json', temperature: 0.3 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+          responseMimeType: 'application/json',
+          temperature: 0.3
+        })
       });
 
       return res.json(robustParseJson(response.text || '[]'));
@@ -61,9 +68,12 @@ export function createAdvancedAcademicToolsRouter(getGeminiClient: () => GoogleG
       const prompt = `نەخشەی زیهنیی زانستی (Mind Map) داڕێژە بۆ بابەتی: "${topic}" بێ وەستان بە ئاستی زانیاریی ${depth} بڕگە بە JSON.`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: { responseMimeType: 'application/json', temperature: 0.3 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+          responseMimeType: 'application/json',
+          temperature: 0.3
+        })
       });
 
       return res.json(robustParseJson(response.text || '{}'));
@@ -83,9 +93,12 @@ export function createAdvancedAcademicToolsRouter(getGeminiClient: () => GoogleG
       const prompt = `هێڵکاریی گشتیی (Outline) بەشەکانی تێز داڕێژە بۆ: "${topic}" (میتۆدۆلۆژی: ${methodology || 'گشتی'}, بوار: ${discipline || 'زانست'}). وەڵام بە JSON.`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: { responseMimeType: 'application/json', temperature: 0.3 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+          responseMimeType: 'application/json',
+          temperature: 0.3
+        })
       });
 
       return res.json(robustParseJson(response.text || '{}'));
@@ -105,9 +118,12 @@ export function createAdvancedAcademicToolsRouter(getGeminiClient: () => GoogleG
       const prompt = `خشتە یان شێوەی زانستی (${type}) تەنها لەسەر داتای پێدراو ڕێکبخە بۆ: "${concept}". ئەگەر ژمارە، پێوانە، دەرئەنجام یان dataset ـی ڕاستەقینە نەدراوە، هیچ داتای نوێ دروست مەکە؛ بە جێی ئەوە rows/values ـی بەتاڵ دابنێ و status=requires-real-data بنووسە. وەڵام بە JSON.`
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: { responseMimeType: 'application/json', temperature: 0.3 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+          responseMimeType: 'application/json',
+          temperature: 0.3
+        })
       });
 
       return res.json(robustParseJson(response.text || '{}'));
@@ -127,9 +143,12 @@ export function createAdvancedAcademicToolsRouter(getGeminiClient: () => GoogleG
       const prompt = `وەک لێژنەی تاووتوێکردنی تێزی دکتۆرا/ماستەر (Viva Voce)، ٥ پرسیاری ڕەخنەیی قووڵ لەگەڵ شێوازی وەڵامدانەوەی گونجاو بپڕسە بۆ تێزی: "${thesisTitle}". کورتە: "${abstract}". وەڵام بە JSON.`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: { responseMimeType: 'application/json', temperature: 0.4 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+          responseMimeType: 'application/json',
+          temperature: 0.4
+        })
       });
 
       return res.json(robustParseJson(response.text || '{}'));
@@ -149,9 +168,13 @@ export function createAdvancedAcademicToolsRouter(getGeminiClient: () => GoogleG
       const ai = getGeminiClient();
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: `پشکنینی ئینتێگریتی و دەستپاکی زانستی بکە بۆ ئەم دەقە: "${text}"`,
-        config: { systemInstruction: SYSTEM_PROMPT_AI_INTEGRITY_AUDIT, responseMimeType: 'application/json', temperature: 0.2 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+          systemInstruction: SYSTEM_PROMPT_AI_INTEGRITY_AUDIT,
+          responseMimeType: 'application/json',
+          temperature: 0.2
+        })
       });
 
       return res.json(robustParseJson(response.text || '{}'));
@@ -171,9 +194,13 @@ export function createAdvancedAcademicToolsRouter(getGeminiClient: () => GoogleG
       const ai = getGeminiClient();
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: `ناوە تایبەتەکان، شوێنە حساسەکان و زانیارییە کەسییەکان بشارەوە و لە دەق ناویان دەربێنە: "${text}"`,
-        config: { systemInstruction: SYSTEM_PROMPT_ANONYMIZE_DATA, responseMimeType: 'application/json', temperature: 0.1 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+          systemInstruction: SYSTEM_PROMPT_ANONYMIZE_DATA,
+          responseMimeType: 'application/json',
+          temperature: 0.1
+        })
       });
 
       return res.json(robustParseJson(response.text || '{}'));
@@ -193,9 +220,13 @@ export function createAdvancedAcademicToolsRouter(getGeminiClient: () => GoogleG
       const ai = getGeminiClient();
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: `پێوەرە ناوخۆییەکانی هەڵسەنگاندنی ئەکادیمی بەکاربهێنە بۆ دەقەکە: "${text}" (بوار: ${discipline || 'گشتی'})`,
-        config: { systemInstruction: SYSTEM_PROMPT_HARVARD_FEATURES, responseMimeType: 'application/json', temperature: 0.2 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+          systemInstruction: SYSTEM_PROMPT_HARVARD_FEATURES,
+          responseMimeType: 'application/json',
+          temperature: 0.2
+        })
       });
 
       return res.json(robustParseJson(response.text || '{}'));

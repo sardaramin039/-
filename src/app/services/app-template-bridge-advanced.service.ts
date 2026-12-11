@@ -84,22 +84,41 @@ export class AppTemplateBridgeAdvancedService extends AppTemplateBridgeWritingSe
     if (!chapter) return;
     const content = (chapter.content || '').trim();
     if (!content) return;
-    this.http.post<any>('/api/ai-tools/execute', {
-      toolId: 'argument_builder',
-      inputText: `تێزی سەرەکی: ${chapter.title || 'تێز'}\nدەق: ${content.slice(0, 10000)}`,
-      options: {
-        academicLevel: 'دکتۆرا',
-        discipline: this.consultationAction() || 'گشتی',
-        tone: 'formal_academic'
-      }
-    }).subscribe({
-      next: result => {
-        const text = typeof result?.output === 'string' ? result.output.trim() : '';
-        if (text) {
-          this.appendAdditionsToChapter(chapter, text);
+    const query = String(chapter.title || 'academic research').slice(0, 140);
+    this.http.get<{ results?: Array<Record<string, unknown>> }>(`/api/scholarly/search?q=${encodeURIComponent(query)}&limit=5`).subscribe({
+      next: searchRes => {
+        const rawResults = Array.isArray(searchRes?.results) ? searchRes.results : [];
+        const sources = rawResults.slice(0, 5).map((item, idx) => ({
+          id: `SRC_${idx + 1}`,
+          title: String(item['title'] || '').trim(),
+          authors: Array.isArray(item['authors']) ? item['authors'].map(String) : ['Scholarly Author'],
+          year: String(item['publicationYear'] || 'n.d.'),
+          venue: String(item['journalName'] || 'Peer-Reviewed Journal'),
+          doi: typeof item['doi'] === 'string' ? item['doi'] : undefined,
+          url: typeof item['url'] === 'string' ? item['url'] : undefined,
+          abstractSnippet: typeof item['abstract'] === 'string' ? item['abstract'].slice(0, 550) : undefined
+        })).filter(s => s.title.length >= 4);
+
+        if (sources.length === 0) {
+          this.toastService.showWarning('سەرچاوە نەدۆزرایەوە', 'هیچ سەرچاوەیەکی پشتڕاستکراو نەدۆزرایەوە؛ بۆ پاراستنی ڕاستگۆیی هیچ سەرچاوەیەک دروست نەکرا.');
+          return;
         }
+        this.http.post<{ accepted?: boolean; enrichedContent?: string }>('/api/gemini/enrich-chapter', {
+          title: chapter.title || 'تێز',
+          content: content.slice(0, 60_000),
+          academicLevel: 'دکتۆرا',
+          sources
+        }).subscribe({
+          next: enriched => {
+            if (enriched?.accepted && enriched.enrichedContent?.trim()) {
+              this.editorService.updateChapterContent(chapter.id, enriched.enrichedContent.trim(), 'زیادکردنی نموونەی لێکۆڵینەوە و سەرچاوەی زانستی');
+              this.toastService.showSuccess('زیادکرا', 'نموونەی لێکۆڵینەوە و سەرچاوەی زانستیی پشتڕاستکراو تێکەڵی بەشەکە کران.');
+            }
+          },
+          error: err => console.error('Academic additions error:', err)
+        });
       },
-      error: err => console.error('Academic additions error:', err)
+      error: err => console.error('Scholarly lookup error:', err)
     });
   }
   appendAdditionsToChapter(chapter: any, addition: any) {

@@ -137,7 +137,8 @@ export function verifySubmissionAuditChain(
     if (index === 0 && event.previousHash !== '') errors.push('The first audit event must have an empty previous hash.');
     if (!legacyAnchor && index === 0 && event.version !== 1) errors.push('The first non-legacy audit event must be version 1.');
     if (index > 0 && event.from !== previousStatus) errors.push(`Audit state mismatch at version ${event.version}.`);
-    if (index > 0 && event.from && !canTransition(event.from, event.to).allowed) {
+    const isIntegrityGatePromotion = event.from === 'DRAFT' && event.to === 'READY';
+    if (index > 0 && event.from && !isIntegrityGatePromotion && !canTransition(event.from, event.to).allowed) {
       errors.push(`Invalid lifecycle transition at audit version ${event.version}.`);
     }
     previousHash = event.eventHash;

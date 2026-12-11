@@ -5,7 +5,6 @@ import { AppNotificationsService, ToastItem } from '../core/app.notifications';
 
 @Component({
   selector: 'app-global-toast-container',
-  standalone: true,
   imports: [CommonModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -17,12 +16,11 @@ import { AppNotificationsService, ToastItem } from '../core/app.notifications';
       >
         @for (toast of notificationService.activeToasts(); track toast.id) {
           <div
-            class="pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border shadow-lg transition-all duration-300 animate-slide-in relative overflow-hidden backdrop-blur-md"
-            [ngClass]="getToastStyle(toast.type)"
+            [class]="'pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border shadow-lg transition-all duration-300 animate-slide-in relative overflow-hidden backdrop-blur-md ' + getToastStyle(toast.type)"
           >
             <!-- Toast Icon -->
-            <div class="p-1.5 rounded-lg shrink-0 mt-0.5" [ngClass]="getIconBg(toast.type)">
-              <mat-icon class="!w-5 !h-5 !text-xl" [ngClass]="getIconColor(toast.type)">
+            <div [class]="'p-1.5 rounded-lg shrink-0 mt-0.5 ' + getIconBg(toast.type)">
+              <mat-icon [class]="'!w-5 !h-5 !text-xl ' + getIconColor(toast.type)">
                 {{ getToastIcon(toast.type) }}
               </mat-icon>
             </div>
@@ -51,8 +49,7 @@ import { AppNotificationsService, ToastItem } from '../core/app.notifications';
             <!-- Auto-dismiss Progress Bar -->
             <div class="absolute bottom-0 inset-x-0 h-1 bg-stone-200/50 dark:bg-stone-700/50 overflow-hidden">
               <div
-                class="h-full transition-all ease-linear"
-                [ngClass]="getProgressBarColor(toast.type)"
+                [class]="'h-full transition-all ease-linear ' + getProgressBarColor(toast.type)"
                 [style.animation-duration]="toast.durationMs + 'ms'"
                 style="animation-name: toastProgress; animation-timing-function: linear; animation-fill-mode: forwards;"
               ></div>

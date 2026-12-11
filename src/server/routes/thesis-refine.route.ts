@@ -6,6 +6,10 @@ import { disciplineProfileService } from '../services/discipline-profile.service
 import { humanScholarlyProseService } from '../services/human-scholarly-prose.service';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { thesisRefineSchema } from '../utils/thesis-writing.schemas';
+import {
+  normalizeGeminiModel,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export function registerThesisRefineRoute(router: Router, getGeminiClient: () => GoogleGenAI): void {
   /**
@@ -75,14 +79,15 @@ export function registerThesisRefineRoute(router: Router, getGeminiClient: () =>
   ]
 }`;
 
+      const refineModel = normalizeGeminiModel(req.body.model || req.body.ragModel);
       const response = await ai.models.generateContent({
-        model: (req.body.model || req.body.ragModel || 'gemini-2.5-flash'),
+        model: refineModel,
         contents: userPrompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(refineModel, {
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           temperature: 0.2
-        }
+        })
       });
 
       const responseText = response.text || '';
@@ -113,7 +118,19 @@ export function registerThesisRefineRoute(router: Router, getGeminiClient: () =>
 
     } catch (error) {
       console.error('Refine endpoint error:', error);
-      const fallbackResponse = {
+      const fallbackResponse: {
+        success: boolean;
+        status: 'degraded';
+        isFallback: boolean;
+        refinedText: string;
+        diffs: string[];
+        metrics: { scholarlyScore: number | null; vocabularyRichness: number | null; readability: number | null; status: string };
+        terminology: string[];
+        academicNotes: string[];
+        citations: string[];
+        bibliography: string[];
+        visualizations: string[];
+      } = {
         success: false,
         status: 'degraded',
         isFallback: true,

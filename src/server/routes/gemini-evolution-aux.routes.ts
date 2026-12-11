@@ -2,6 +2,11 @@ import { Router } from 'express';
 import { GeminiCoreEngine } from '../../lib/gemini/CoreEngine';
 import { getGeminiClient } from '../services/gemini.service';
 import { apiConfigService } from '../services/api-config.service';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  normalizeGeminiModel,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export function getWritingFailure(error: unknown): { status: number; code: string; message: string } {
   const err = error as { status?: number; statusCode?: number; code?: string | number; message?: string };
@@ -47,20 +52,23 @@ export function getResponseText(value: unknown): string {
 export function registerGeminiAuxiliaryRoutes(router: Router): void {
   router.post('/stream', async (req, res) => {
     try {
-      const { prompt, systemInstruction = '', model = 'gemini-2.5-flash' } = req.body;
+      const { prompt, systemInstruction = '', model = DEFAULT_GEMINI_PRIMARY_MODEL } = req.body;
       if (!prompt) {
         res.status(400).json({ success: false, error: 'دەقی داواکراو پێویستە.' });
         return;
       }
+      const targetModel = normalizeGeminiModel(model);
       res.setHeader('Content-Type', 'text/event-stream');
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('Connection', 'keep-alive');
 
       const ai = getGeminiClient();
       const responseStream = await ai.models.generateContentStream({
-        model,
+        model: targetModel,
         contents: prompt,
-        config: systemInstruction ? { systemInstruction } : undefined
+        config: systemInstruction
+          ? sanitizeGeminiConfigForModel(targetModel, { systemInstruction })
+          : undefined
       });
 
       for await (const chunk of responseStream) {
@@ -90,7 +98,7 @@ export function registerGeminiAuxiliaryRoutes(router: Router): void {
       }
       const ai = getGeminiClient();
       const response = await ai.models.embedContent({
-        model: 'gemini-embedding-2-preview',
+        model: 'gemini-embedding-2',
         contents: text,
         config: { outputDimensionality: 768 }
       });
@@ -179,7 +187,7 @@ export function registerGeminiAuxiliaryRoutes(router: Router): void {
       }
       const ai = getGeminiClient();
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: [
           {
             role: 'user',
@@ -197,7 +205,7 @@ ${academicContext ? `پاشخانی بەشەکە: ${academicContext}` : ''}
             ]
           }
         ],
-        config: { temperature: 0.1 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, { temperature: 0.1 })
       });
 
       res.json({ success: true, transcript: response.text?.trim() || '' });
@@ -224,7 +232,7 @@ ${academicContext ? `پاشخانی بەشەکە: ${academicContext}` : ''}
 
       const ai = getGeminiClient();
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: [
           {
             role: 'user',
@@ -247,7 +255,10 @@ ${academicContext ? `پاشخانی بەشەکە: ${academicContext}` : ''}
             ]
           }
         ],
-        config: { responseMimeType: 'application/json', temperature: 0.2 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+          responseMimeType: 'application/json',
+          temperature: 0.2
+        })
       });
 
       res.json({ success: true, evaluation: JSON.parse(response.text || '{}') });

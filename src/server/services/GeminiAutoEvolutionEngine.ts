@@ -1,8 +1,14 @@
 import { GoogleGenAI, Schema, Type } from '@google/genai';
+import { apiConfigService, refreshGeminiEnvironment } from './api-config.service';
+import { geminiKeyRotator } from './gemini-key-rotator';
 import {
+  clearModelOutageCooldown,
   DEFAULT_GEMINI_PRIMARY_MODEL,
   DEFAULT_GEMINI_FALLBACK_MODEL,
-  isGemini4Model,
+  getOrderedModelFallbackChain,
+  isInvalidApiKeyError,
+  isModelOutageOrUnsupportedError,
+  markModelTemporarilyUnavailable,
   sanitizeGeminiConfigForModel
 } from '../../lib/gemini/gemini-model-config.helper';
 
@@ -56,7 +62,7 @@ export class GeminiAutoEvolutionEngine {
 
   // ١. وەرگرتنی کڵاینتی چالاک و گۆڕینی خۆکاری کلیل لە کاتی دروستبوونی کێشەدا
   public getActiveClient(): GoogleGenAI {
-    const key = this.apiKeys[this.currentKeyIndex % this.apiKeys.length];
+    const key = this.getActiveKey();
     return new GoogleGenAI({
       apiKey: key,
       httpOptions: {
@@ -67,9 +73,15 @@ export class GeminiAutoEvolutionEngine {
     });
   }
 
+  private getActiveKey(): string {
+    return this.apiKeys[this.currentKeyIndex % this.apiKeys.length];
+  }
+
   public rotateApiKey(): void {
     if (this.apiKeys.length > 1) {
-      this.currentKeyIndex = (this.currentKeyIndex + 1) % this.apiKeys.length;
+      const exclude = new Set([this.currentKeyIndex % this.apiKeys.length]);
+      const next = geminiKeyRotator.acquireSequentialKey(this.apiKeys, exclude);
+      this.currentKeyIndex = next ? next.index : (this.currentKeyIndex + 1) % this.apiKeys.length;
       console.info(`گۆڕینی خۆکاری کلیلی API بۆ کلیلی ژمارە: ${this.currentKeyIndex + 1}`);
     }
   }
@@ -166,93 +178,117 @@ export class GeminiAutoEvolutionEngine {
   public async executeSmartGeneration<T = string>(options: AdvancedGenerationOptions): Promise<T> {
     const { pro, flash } = await this.discoverLatestModels();
     const selectedModel = options.model || (options.taskType === 'fast_formatting' ? flash : pro);
+    const fallbackChain = Array.from(
+      new Set([
+        selectedModel,
+        ...getOrderedModelFallbackChain(selectedModel, options.taskType === 'fast_formatting')
+      ])
+    );
 
     let lastError: unknown;
-    const maxAttempts = Math.max(3, this.apiKeys.length * 2);
+    for (let mIdx = 0; mIdx < fallbackChain.length; mIdx++) {
+      const targetModel = fallbackChain[mIdx];
+      const hasNextModel = mIdx < fallbackChain.length - 1;
+      const keyBudget = this.apiKeys.length;
+      const maxAttempts = Math.max(2, keyBudget + 2);
+      const triedIndices = new Set<number>();
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        const ai = this.getActiveClient();
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const selection = geminiKeyRotator.acquireSequentialKey(
+          this.apiKeys,
+          triedIndices.size < this.apiKeys.length ? triedIndices : undefined
+        );
+        const attemptIdx = selection ? selection.index : (attempt - 1) % this.apiKeys.length;
+        const attemptKey = selection ? selection.key : this.apiKeys[attemptIdx];
+        this.currentKeyIndex = attemptIdx;
+        triedIndices.add(attemptIdx);
 
-        // ئامادەکردنی کۆنفیگی پێشکەوتووی جیمینی
-        const config: EvolutionGenerationConfig = {
-          systemInstruction: options.systemInstruction,
-          temperature: options.temperature ?? 0.35,
-          maxOutputTokens: options.maxOutputTokens
-        };
-
-        // ا. چالاککردنی قووڵبیرکردنەوە (Thinking Mode) بۆ کارە ئەکادیمییە قورسەکان
-        if (options.enableThinking !== false && options.taskType === 'deep_academic_reasoning') {
-          config.thinkingConfig = {
-            thinkingBudget: options.thinkingBudgetTokens ?? 8192
+        try {
+          const ai = this.getActiveClient();
+          const config: EvolutionGenerationConfig = {
+            systemInstruction: options.systemInstruction,
+            temperature: options.temperature ?? 0.35,
+            maxOutputTokens: options.maxOutputTokens
           };
+
+          if (options.enableThinking !== false && options.taskType === 'deep_academic_reasoning') {
+            config.thinkingConfig = {
+              thinkingBudget: options.thinkingBudgetTokens ?? 8192
+            };
+          }
+          if (options.responseSchema && !options.enableGoogleSearchGrounding) {
+            config.responseMimeType = 'application/json';
+            config.responseSchema = options.responseSchema;
+          }
+          if (options.enableGoogleSearchGrounding) {
+            config.tools = [{ googleSearch: {} }];
+          }
+          if (options.cachedContextName) {
+            config.cachedContent = options.cachedContextName;
+          }
+
+          const finalConfig = sanitizeGeminiConfigForModel(
+            targetModel,
+            config as unknown as Record<string, unknown>
+          );
+
+          const response = await ai.models.generateContent({
+            model: targetModel,
+            contents: options.prompt,
+            config: finalConfig as EvolutionGenerationConfig
+          });
+
+          if (!response.text) {
+            throw new Error('وەڵامی مۆدێلەکە بەتاڵ بوو.');
+          }
+
+          geminiKeyRotator.clearKeyCooldown(attemptKey);
+          clearModelOutageCooldown(targetModel);
+
+          if (options.responseSchema && !options.enableGoogleSearchGrounding) {
+            return JSON.parse(response.text) as T;
+          }
+
+          return response.text as unknown as T;
+        } catch (error: any) {
+          if (!isInvalidApiKeyError(error) || !lastError) lastError = error;
+          geminiKeyRotator.markKeyCooldown(attemptKey, error);
+          console.warn(`هەوڵی ژمارە ${attempt} (مۆدێل: ${targetModel}, کلیلی #${attemptIdx + 1}) تووشی کێشە بوو (${error?.message || error}).`);
+
+          if (error?.message?.includes('thinking')) {
+            options.enableThinking = false;
+            continue;
+          }
+
+          const allKeysTried = triedIndices.size >= keyBudget;
+          if (isModelOutageOrUnsupportedError(error)) {
+            markModelTemporarilyUnavailable(targetModel);
+            if (hasNextModel) break;
+          }
+          if (allKeysTried) {
+            break;
+          }
         }
-
-        // ب. چالاککردنی JSON Schema ئەگەر داواکرابێت (بێ تێکگیران لەگەڵ Search Grounding)
-        if (options.responseSchema && !options.enableGoogleSearchGrounding) {
-          config.responseMimeType = 'application/json';
-          config.responseSchema = options.responseSchema;
-        }
-
-        // ج. چالاککردنی گەڕانی زیندووی گووگڵ (Google Search Grounding) بۆ پشتڕاستکردنەوەی سەرچاوەکان
-        if (options.enableGoogleSearchGrounding) {
-          config.tools = [{ googleSearch: {} }];
-        }
-
-        // د. بەستنەوەی بیرگەی کاشکراو (Context Cache) ئەگەر هەبێت
-        if (options.cachedContextName) {
-          config.cachedContent = options.cachedContextName;
-        }
-
-        const finalConfig = isGemini4Model(selectedModel)
-          ? sanitizeGeminiConfigForModel(selectedModel, config as unknown as Record<string, unknown>)
-          : config;
-
-        const response = await ai.models.generateContent({
-          model: selectedModel,
-          contents: options.prompt,
-          config: finalConfig as EvolutionGenerationConfig
-        });
-
-        if (!response.text) {
-          throw new Error('وەڵامی مۆدێلەکە بەتاڵ بوو.');
-        }
-
-        if (options.responseSchema && !options.enableGoogleSearchGrounding) {
-          return JSON.parse(response.text) as T;
-        }
-
-        return response.text as unknown as T;
-      } catch (error: any) {
-        lastError = error;
-        console.warn(`هەوڵی ژمارە ${attempt} تووشی کێشە بوو (${error?.message || error}). گۆڕینی کلیل و هەوڵدانەوە...`);
-
-        // ئەگەر مۆدێلەکە پاڵپشتیی thinkingConfigـی نەکرد، بیکوژێنەرەوە و دووبارە هەوڵ بدەرەوە
-        if (error?.message?.includes('thinking')) {
-          options.enableThinking = false;
-        }
-
-        this.rotateApiKey();
-        await new Promise((res) => setTimeout(res, 1500 * attempt));
       }
     }
 
-    throw new Error(`شکست لە جێبەجێکردنی داواکارییەکە دوای ${maxAttempts} هەوڵ: ${lastError}`);
+    throw new Error(`شکست لە جێبەجێکردنی داواکارییەکە دوای تاقیکردنەوەی زنجیرەی مۆدێلەکان: ${lastError}`);
   }
 }
 
 let cachedEngineInstance: GeminiAutoEvolutionEngine | null = null;
+let cachedEngineKeySnapshot = '';
 
 export function getAutoEvolutionEngine(): GeminiAutoEvolutionEngine {
-  const keysEnv = (typeof process !== 'undefined' && process.env ? process.env['GEMINI_API_KEY'] : '') || '';
-  const rawKeys = keysEnv.split(/[\s,;]+/).map((k) => k.trim()).filter((k) => k.length > 0);
-  const keys = Array.from(new Set(rawKeys));
+  const keys = apiConfigService.getApiKeys(refreshGeminiEnvironment());
 
   if (keys.length === 0) {
     throw new Error('GEMINI_API_KEY is not configured in the server environment.');
   }
 
-  if (!cachedEngineInstance) {
+  const snapshot = keys.join('\u0000');
+  if (!cachedEngineInstance || cachedEngineKeySnapshot !== snapshot) {
+    cachedEngineKeySnapshot = snapshot;
     cachedEngineInstance = new GeminiAutoEvolutionEngine(keys);
   }
   return cachedEngineInstance;

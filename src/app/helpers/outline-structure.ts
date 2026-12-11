@@ -36,9 +36,9 @@ export function formatTocLine(title: string, pageLabel: string, indentSpaces = 0
   return `${cleanTitle} ${'.'.repeat(dotsCount)} ${pageLabel}`;
 }
 
-export function generateClassicKurdishTOC(chapters: ChapterItem[], totalTargetWords = 3500): string {
+export function generateClassicKurdishTOC(chapters: ChapterItem[], totalTargetWords = 3000): string {
   const lines: string[] = [];
-  const wordsPerPage = 350;
+  const wordsPerPage = 300;
 
   lines.push('## پێڕستی بابەتەکان\n');
   lines.push(formatTocLine('بابەت', 'لاپەڕە', 0));
@@ -78,7 +78,7 @@ export function generateClassicKurdishTOC(chapters: ChapterItem[], totalTargetWo
 export function buildAcademicThesisOutline(options: ThesisOutlineOptions): ChapterItem[] {
   const title = (options.title || '').trim() || 'تێزی زانستی';
   const targetPages = Math.max(1, options.targetPages || 10);
-  const totalTargetWords = targetPages * 350;
+  const totalTargetWords = targetPages * 300;
   const isHumanities = options.thesisStructureType !== 'empirical';
 
   const chapters: ChapterItem[] = [];

@@ -1,4 +1,8 @@
 import { GoogleGenAI } from '@google/genai';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 import { robustParseJson } from '../utils/json-repair';
 import { sourceVerificationService } from './source-verification.service';
 import { linkClaimsToEvidence } from './research-evidence-linking';
@@ -325,24 +329,36 @@ JSON:
     const analysisResults: PromiseSettledResult<{ text?: string }>[] = ai
       ? await Promise.allSettled([
           ai.models.generateContent({
-            model: 'gemini-2.5-flash',
+            model: DEFAULT_GEMINI_PRIMARY_MODEL,
             contents: plannerPrompt,
-            config: { responseMimeType: 'application/json', temperature: 0.2 }
+            config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+              responseMimeType: 'application/json',
+              temperature: 0.2
+            })
           }),
           ai.models.generateContent({
-            model: 'gemini-2.5-flash',
+            model: DEFAULT_GEMINI_PRIMARY_MODEL,
             contents: methodologyPrompt,
-            config: { responseMimeType: 'application/json', temperature: 0.1 }
+            config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+              responseMimeType: 'application/json',
+              temperature: 0.1
+            })
           }),
           ai.models.generateContent({
-            model: 'gemini-2.5-flash',
+            model: DEFAULT_GEMINI_PRIMARY_MODEL,
             contents: factPrompt,
-            config: { responseMimeType: 'application/json', temperature: 0.1 }
+            config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+              responseMimeType: 'application/json',
+              temperature: 0.1
+            })
           }),
           ai.models.generateContent({
-            model: 'gemini-2.5-flash',
+            model: DEFAULT_GEMINI_PRIMARY_MODEL,
             contents: consistencyPrompt,
-            config: { responseMimeType: 'application/json', temperature: 0.1 }
+            config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+              responseMimeType: 'application/json',
+              temperature: 0.1
+            })
           })
         ])
       : Array.from({ length: 4 }, () => ({

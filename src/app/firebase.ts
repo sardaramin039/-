@@ -1,6 +1,14 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged } from 'firebase/auth';
-import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, setLogLevel, Firestore } from 'firebase/firestore';
+import type { FirebaseApp } from 'firebase/app';
+import type {
+  Auth,
+  CompleteFn,
+  ErrorFn,
+  GoogleAuthProvider,
+  NextOrObserver,
+  Unsubscribe,
+  User
+} from 'firebase/auth';
+import type { Firestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   projectId: "annular-xenolalia-x71nt",
@@ -13,30 +21,60 @@ const firebaseConfig = {
   measurementId: ""
 };
 
-// Initialize Firebase safely preventing duplicate app errors
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+const FIREBASE_SESSION_HINT_KEY = 'MAM_FIREBASE_AUTH_ACTIVE';
 
-// Suppress non-fatal offline/network notices to prevent monitoring false alarms
-setLogLevel('silent');
+export interface LoadedFirebaseSdk {
+  app: FirebaseApp;
+  auth: Auth;
+  db: Firestore;
+  googleAuthProvider: GoogleAuthProvider;
+  authMod: typeof import('firebase/auth');
+  firestoreMod: typeof import('firebase/firestore');
+}
 
-function getOrInitFirestore(): Firestore {
+interface PendingAuthObserver {
+  nextOrObserver: NextOrObserver<User>;
+  error?: ErrorFn;
+  completed?: CompleteFn;
+  active: boolean;
+  unsubscribe?: Unsubscribe;
+}
+
+let loadedSdk: LoadedFirebaseSdk | null = null;
+let loadPromise: Promise<LoadedFirebaseSdk> | null = null;
+const pendingObservers = new Set<PendingAuthObserver>();
+
+export function hasFirebaseSessionHint(): boolean {
+  if (typeof window === 'undefined') return false;
   try {
-    return initializeFirestore(app, {
-      experimentalAutoDetectLongPolling: true,
-      localCache: typeof window !== 'undefined' ? persistentLocalCache({ tabManager: persistentMultipleTabManager() }) : undefined
-    }, firebaseConfig.firestoreDatabaseId);
+    return window.localStorage.getItem(FIREBASE_SESSION_HINT_KEY) === '1';
   } catch {
-    try {
-      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
-    } catch {
-      return {} as Firestore;
-    }
+    return false;
   }
 }
 
-export const db = getOrInitFirestore();
+export function setFirebaseSessionHint(active: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (active) {
+      window.localStorage.setItem(FIREBASE_SESSION_HINT_KEY, '1');
+    } else {
+      window.localStorage.removeItem(FIREBASE_SESSION_HINT_KEY);
+    }
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
 
-function createFallbackAuth(): ReturnType<typeof getAuth> {
+export function getCachedFirebaseSdk(): LoadedFirebaseSdk | null {
+  return loadedSdk;
+}
+
+export function getCachedFirebaseAuth(): Auth | null {
+  return loadedSdk?.auth ?? null;
+}
+
+function createFallbackAuth(app: FirebaseApp): Auth {
   const fallback = {
     app,
     name: app.name,
@@ -45,78 +83,216 @@ function createFallbackAuth(): ReturnType<typeof getAuth> {
     languageCode: null,
     tenantId: null,
     settings: { appVerificationDisabledForTesting: false },
-    onAuthStateChanged(nextOrObserver: any) {
+    authStateReady: async () => undefined,
+    onAuthStateChanged(nextOrObserver: NextOrObserver<User>) {
       const cb = typeof nextOrObserver === 'function' ? nextOrObserver : nextOrObserver?.next;
       if (typeof cb === 'function') {
-        try { cb(null); } catch {}
+        try {
+          cb(null);
+        } catch {
+          // ignore
+        }
       }
-      return () => {};
+      return () => undefined;
     },
-    onIdTokenChanged(nextOrObserver: any) {
+    onIdTokenChanged(nextOrObserver: NextOrObserver<User>) {
       const cb = typeof nextOrObserver === 'function' ? nextOrObserver : nextOrObserver?.next;
       if (typeof cb === 'function') {
-        try { cb(null); } catch {}
+        try {
+          cb(null);
+        } catch {
+          // ignore
+        }
       }
-      return () => {};
+      return () => undefined;
     },
-    signOut: async () => {},
-    updateCurrentUser: async () => {},
-    useDeviceLanguage: () => {},
-  } as unknown as ReturnType<typeof getAuth>;
+    signOut: async () => undefined,
+    updateCurrentUser: async () => undefined,
+    useDeviceLanguage: () => undefined
+  } as unknown as Auth;
 
-  // Crucial: getModularInstance checks if exp && exp._delegate exists
-  (fallback as any)._delegate = fallback;
+  (fallback as unknown as { _delegate?: Auth })._delegate = fallback;
   return fallback;
 }
 
-let authInstance: ReturnType<typeof getAuth>;
-try {
-  authInstance = getAuth(app);
-} catch (err) {
-  console.warn('[Firebase] getAuth fallback activated:', err);
-  authInstance = createFallbackAuth();
-}
-
-// Ensure onAuthStateChanged method always exists on authInstance and its delegate
-if (!authInstance || (typeof (authInstance as any).onAuthStateChanged !== 'function' && typeof (authInstance as any)._delegate?.onAuthStateChanged !== 'function')) {
-  const fallback = createFallbackAuth();
-  authInstance = Object.assign(fallback, authInstance || {});
-  (authInstance as any)._delegate = (authInstance as any)._delegate || authInstance;
-  if (typeof (authInstance as any)._delegate.onAuthStateChanged !== 'function') {
-    (authInstance as any)._delegate.onAuthStateChanged = fallback.onAuthStateChanged;
-  }
-}
-
-export const auth = authInstance;
-export const googleAuthProvider = new GoogleAuthProvider();
-
-export function safeOnAuthStateChanged(
-  authObj: typeof auth,
-  nextOrObserver: Parameters<typeof onAuthStateChanged>[1],
-  error?: Parameters<typeof onAuthStateChanged>[2],
-  completed?: Parameters<typeof onAuthStateChanged>[3]
-) {
+function attachObserver(sdk: LoadedFirebaseSdk, observer: PendingAuthObserver): void {
+  if (!observer.active) return;
   try {
-    if (authObj && (typeof (authObj as any).onAuthStateChanged === 'function' || typeof (authObj as any)._delegate?.onAuthStateChanged === 'function')) {
-      return onAuthStateChanged(authObj, nextOrObserver, error, completed);
+    const authObj = sdk.auth as unknown as {
+      onAuthStateChanged?: unknown;
+      _delegate?: { onAuthStateChanged?: unknown };
+    };
+    if (
+      typeof authObj.onAuthStateChanged === 'function' ||
+      typeof authObj._delegate?.onAuthStateChanged === 'function'
+    ) {
+      observer.unsubscribe = sdk.authMod.onAuthStateChanged(
+        sdk.auth,
+        (user) => {
+          setFirebaseSessionHint(Boolean(user));
+          if (typeof observer.nextOrObserver === 'function') {
+            observer.nextOrObserver(user);
+          } else {
+            observer.nextOrObserver.next(user);
+          }
+        },
+        observer.error,
+        observer.completed
+      );
+      return;
     }
   } catch (err) {
-    console.warn('[Firebase] safeOnAuthStateChanged caught error:', err);
+    console.warn('[Firebase] safeObserveAuthState caught error:', err);
   }
-  if (typeof nextOrObserver === 'function') {
-    try { nextOrObserver(null); } catch {}
+  if (typeof observer.nextOrObserver === 'function') {
+    try {
+      observer.nextOrObserver(null);
+    } catch {
+      // ignore
+    }
   }
-  return () => {};
 }
 
-// Error Handling Invariants
+export async function ensureFirebaseLoaded(): Promise<LoadedFirebaseSdk> {
+  if (loadedSdk) return loadedSdk;
+  if (loadPromise) return loadPromise;
+
+  loadPromise = (async () => {
+    const [appMod, authMod, firestoreMod] = await Promise.all([
+      import('firebase/app'),
+      import('firebase/auth'),
+      import('firebase/firestore')
+    ]);
+
+    const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
+    firestoreMod.setLogLevel('silent');
+
+    let db: Firestore;
+    try {
+      db = firestoreMod.initializeFirestore(
+        app,
+        {
+          experimentalAutoDetectLongPolling: true,
+          localCache:
+            typeof window !== 'undefined'
+              ? firestoreMod.persistentLocalCache({
+                  tabManager: firestoreMod.persistentMultipleTabManager()
+                })
+              : undefined
+        },
+        firebaseConfig.firestoreDatabaseId
+      );
+    } catch {
+      try {
+        db = firestoreMod.getFirestore(app, firebaseConfig.firestoreDatabaseId);
+      } catch {
+        db = {} as Firestore;
+      }
+    }
+
+    let authInstance: Auth;
+    try {
+      authInstance = authMod.getAuth(app);
+    } catch (err) {
+      console.warn('[Firebase] getAuth fallback activated:', err);
+      authInstance = createFallbackAuth(app);
+    }
+
+    const authRecord = authInstance as unknown as {
+      onAuthStateChanged?: unknown;
+      _delegate?: { onAuthStateChanged?: unknown };
+    };
+    if (
+      !authInstance ||
+      (typeof authRecord.onAuthStateChanged !== 'function' &&
+        typeof authRecord._delegate?.onAuthStateChanged !== 'function')
+    ) {
+      const fallback = createFallbackAuth(app);
+      authInstance = Object.assign(fallback, authInstance || {});
+      const patched = authInstance as unknown as { _delegate?: Auth };
+      patched._delegate = patched._delegate || authInstance;
+      const delegateRecord = patched._delegate as unknown as { onAuthStateChanged?: unknown };
+      if (typeof delegateRecord.onAuthStateChanged !== 'function') {
+        delegateRecord.onAuthStateChanged = (fallback as unknown as { onAuthStateChanged: unknown }).onAuthStateChanged;
+      }
+    }
+
+    const googleAuthProvider = new authMod.GoogleAuthProvider();
+    const sdk: LoadedFirebaseSdk = {
+      app,
+      auth: authInstance,
+      db,
+      googleAuthProvider,
+      authMod,
+      firestoreMod
+    };
+    loadedSdk = sdk;
+
+    for (const observer of pendingObservers) {
+      pendingObservers.delete(observer);
+      attachObserver(sdk, observer);
+    }
+
+    return sdk;
+  })().catch((err: unknown) => {
+    loadPromise = null;
+    throw err;
+  });
+
+  return loadPromise;
+}
+
+export function safeObserveAuthState(
+  nextOrObserver: NextOrObserver<User>,
+  error?: ErrorFn,
+  completed?: CompleteFn
+): () => void {
+  const observer: PendingAuthObserver = {
+    nextOrObserver,
+    error,
+    completed,
+    active: true
+  };
+
+  if (loadedSdk) {
+    attachObserver(loadedSdk, observer);
+  } else if (hasFirebaseSessionHint()) {
+    void ensureFirebaseLoaded().catch((err: unknown) => {
+      console.warn('[Firebase] Deferred auth restore failed:', err);
+      if (typeof nextOrObserver === 'function') {
+        try {
+          nextOrObserver(null);
+        } catch {
+          // ignore
+        }
+      }
+    });
+    pendingObservers.add(observer);
+  } else {
+    pendingObservers.add(observer);
+    if (typeof nextOrObserver === 'function') {
+      try {
+        nextOrObserver(null);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  return () => {
+    observer.active = false;
+    pendingObservers.delete(observer);
+    observer.unsubscribe?.();
+  };
+}
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',
   DELETE = 'delete',
   LIST = 'list',
   GET = 'get',
-  WRITE = 'write',
+  WRITE = 'write'
 }
 
 export interface FirestoreErrorInfo {
@@ -133,22 +309,28 @@ export interface FirestoreErrorInfo {
       providerId?: string | null;
       email?: string | null;
     }[];
-  }
+  };
 }
 
-export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const currentUser = loadedSdk?.auth.currentUser ?? null;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo: auth.currentUser?.providerData?.map(provider => ({
-        providerId: provider.providerId,
-        email: provider.email,
-      })) || []
+      userId: currentUser?.uid,
+      email: currentUser?.email,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
+      providerInfo:
+        currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email
+        })) || []
     },
     operationType,
     path
@@ -156,4 +338,3 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
-

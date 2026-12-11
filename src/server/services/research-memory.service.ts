@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { adminDb } from '../../lib/firebase-admin';
+import { DEFAULT_GEMINI_PRIMARY_MODEL } from '../../lib/gemini/gemini-model-config.helper';
 
 export interface ResearchMemoryItem {
   id: string;
@@ -233,7 +234,7 @@ class ResearchMemoryService {
 ${JSON.stringify(project.memoryItems.slice(-10), null, 2)}`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt
       });
 

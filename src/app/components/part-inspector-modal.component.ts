@@ -1,16 +1,29 @@
-import { Component, ChangeDetectionStrategy, input, output, inject, signal, viewChild, ElementRef } from '@angular/core';
+import { Component, ChangeDetectionStrategy, input, output, inject, signal, computed, viewChild, ElementRef, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import type { BookPart } from '../app';
+import type { PartReviewNote } from '../services/workspace-store.service';
 import type { EditorialCritiqueReport } from '../services/editorial-critique-loop.service';
 import { AcademicCitationInjectorService } from '../services/academic-citation-injector.service';
 import { ChapterRevisionHistoryService, ChapterRevisionSnapshot } from '../services/chapter-revision-history.service';
+import { ManuscriptEditorialService } from '../services/manuscript-editorial.service';
+import { EvidenceInspectorService } from '../services/evidence-inspector.service';
+import { SourceRagPipelineService } from '../services/source-rag-pipeline.service';
 import { RagCitationInjectorComponent, InjectedCitationPayload } from './rag-citation-injector.component';
 import { ChapterHistoryDrawerComponent } from './chapter-history-drawer.component';
 import { EmpiricalTableStudioComponent } from './empirical-table-studio.component';
+import { EvidenceInspectorDrawerComponent } from './evidence-inspector-drawer.component';
+import { ReviewNotesDrawerComponent } from './review-notes-drawer.component';
 
 @Component({
   selector: 'app-part-inspector-modal',
-  imports: [CommonModule, RagCitationInjectorComponent, ChapterHistoryDrawerComponent, EmpiricalTableStudioComponent],
+  imports: [
+    CommonModule,
+    RagCitationInjectorComponent,
+    ChapterHistoryDrawerComponent,
+    EmpiricalTableStudioComponent,
+    EvidenceInspectorDrawerComponent,
+    ReviewNotesDrawerComponent
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div dir="rtl" role="dialog" aria-modal="true" aria-label="بینین، پێداچوونەوەی ڕەخنەگر و دەستکاریکردنی دەقی بەش"
@@ -43,6 +56,20 @@ import { EmpiricalTableStudioComponent } from './empirical-table-studio.componen
               <span class="material-icons text-sm">history</span>
               <span>مێژووی وەشان</span>
             </button>
+            <button type="button" (click)="toggleEvidenceInspector()" [attr.aria-pressed]="showEvidenceInspector()"
+                    class="min-h-[36px] px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    [class.bg-cyan-700]="showEvidenceInspector()" [class.border-cyan-400]="showEvidenceInspector()" [class.text-white]="showEvidenceInspector()"
+                    [class.bg-slate-800]="!showEvidenceInspector()" [class.border-slate-700]="!showEvidenceInspector()" [class.text-cyan-300]="!showEvidenceInspector()">
+              <span class="material-icons text-sm">manage_search</span>
+              <span>پشکنەری سەرچاوە</span>
+            </button>
+            <button type="button" (click)="toggleReviewNotesDrawer()" [attr.aria-pressed]="showReviewNotesDrawer()"
+                    class="min-h-[36px] px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    [class.bg-amber-600]="showReviewNotesDrawer()" [class.border-amber-400]="showReviewNotesDrawer()" [class.text-white]="showReviewNotesDrawer()"
+                    [class.bg-slate-800]="!showReviewNotesDrawer()" [class.border-slate-700]="!showReviewNotesDrawer()" [class.text-amber-300]="!showReviewNotesDrawer()">
+              <span class="material-icons text-sm">rate_review</span>
+              <span>تێبینی ({{ unresolvedReviewNotesCount() }})</span>
+            </button>
             @if (part().content) {
               <button type="button" (click)="triggerRenumberFootnotes()"
                       class="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-amber-700 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1 cursor-pointer">
@@ -54,13 +81,25 @@ import { EmpiricalTableStudioComponent } from './empirical-table-studio.componen
                 <span class="material-icons text-sm">school</span>
                 <span>زاراوەی ئەکادیمی</span>
               </button>
-              <button type="button" (click)="runCritique.emit(part())" [disabled]="isCritiquing() || isRevising()"
-                      class="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1">
+              <button type="button" (click)="applyHarvardRestructure()"
+                      [disabled]="isCritiquing() || isRevising() || isRestructuringHarvard() || isEnrichingPart()"
+                      class="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-indigo-700 hover:bg-indigo-600 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer">
+                <span class="material-icons text-sm">auto_stories</span>
+                <span>{{ isRestructuringHarvard() ? 'ڕێکخستنی هارڤارد...' : 'ڕێکخستنەوەی هارڤارد' }}</span>
+              </button>
+              <button type="button" (click)="enrichWithExamplesAndSources()"
+                      [disabled]="isCritiquing() || isRevising() || isRestructuringHarvard() || isEnrichingPart()"
+                      class="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-600 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer">
+                <span class="material-icons text-sm">library_add</span>
+                <span>{{ isEnrichingPart() ? 'زیادکردنی سەرچاوە...' : 'زیادکردنی نموونە و سەرچاوە' }}</span>
+              </button>
+              <button type="button" (click)="runCritique.emit(part())" [disabled]="isCritiquing() || isRevising() || isRestructuringHarvard() || isEnrichingPart()"
+                      class="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap">
                 <span class="material-icons text-sm">fact_check</span>
                 <span>{{ isCritiquing() ? 'پشکنین...' : 'ڕەخنەگر' }}</span>
               </button>
-              <button type="button" (click)="applySurgicalRevision.emit(part())" [disabled]="isCritiquing() || isRevising()"
-                      class="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1">
+              <button type="button" (click)="applySurgicalRevision.emit(part())" [disabled]="isCritiquing() || isRevising() || isRestructuringHarvard() || isEnrichingPart()"
+                      class="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap">
                 <span class="material-icons text-sm">auto_fix_high</span>
                 <span>{{ isRevising() ? 'چاکسازی...' : 'چاکسازیی ورد' }}</span>
               </button>
@@ -74,7 +113,16 @@ import { EmpiricalTableStudioComponent } from './empirical-table-studio.componen
 
         <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
           @if (editorNotice()) {
-            <div class="px-3.5 py-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-200 flex items-center justify-between gap-2">
+            <div class="px-3.5 py-2 rounded-xl border text-xs flex items-center justify-between gap-2"
+                 [class.bg-amber-950/60]="editorNotice().startsWith('⚠️') || editorNotice().startsWith('ℹ️')"
+                 [class.border-amber-500/40]="editorNotice().startsWith('⚠️') || editorNotice().startsWith('ℹ️')"
+                 [class.text-amber-200]="editorNotice().startsWith('⚠️') || editorNotice().startsWith('ℹ️')"
+                 [class.bg-rose-950/60]="editorNotice().startsWith('❌')"
+                 [class.border-rose-500/40]="editorNotice().startsWith('❌')"
+                 [class.text-rose-200]="editorNotice().startsWith('❌')"
+                 [class.bg-emerald-950/60]="!editorNotice().startsWith('⚠️') && !editorNotice().startsWith('ℹ️') && !editorNotice().startsWith('❌')"
+                 [class.border-emerald-500/40]="!editorNotice().startsWith('⚠️') && !editorNotice().startsWith('ℹ️') && !editorNotice().startsWith('❌')"
+                 [class.text-emerald-200]="!editorNotice().startsWith('⚠️') && !editorNotice().startsWith('ℹ️') && !editorNotice().startsWith('❌')">
               <span>{{ editorNotice() }}</span>
               <button type="button" (click)="editorNotice.set('')" class="text-slate-400 hover:text-white text-xs">✕</button>
             </div>
@@ -93,6 +141,16 @@ import { EmpiricalTableStudioComponent } from './empirical-table-studio.componen
           @if (showEmpiricalStudio()) {
             <app-empirical-table-studio
               (insertMarkdownTable)="handleInsertEmpiricalTable($event)" />
+          }
+
+          @if (showEvidenceInspector()) {
+            <app-evidence-inspector-drawer [report]="evidenceReport()" />
+          }
+
+          @if (showReviewNotesDrawer()) {
+            <app-review-notes-drawer
+              [notes]="part().reviewNotes || []"
+              (notesChange)="handleReviewNotesChange($event)" />
           }
 
           @if (showRagInjector()) {
@@ -150,7 +208,7 @@ import { EmpiricalTableStudioComponent } from './empirical-table-studio.componen
           }
 
           @if (part().content) {
-            <textarea #editorArea rows="18" [value]="part().content"
+            <textarea #editorArea rows="18"
                       (input)="onContentInput($event)"
                       (click)="trackCursor()"
                       (keyup)="trackCursor()"
@@ -169,6 +227,9 @@ import { EmpiricalTableStudioComponent } from './empirical-table-studio.componen
 export class PartInspectorModalComponent {
   private readonly citationInjector = inject(AcademicCitationInjectorService);
   private readonly revisionHistory = inject(ChapterRevisionHistoryService);
+  private readonly editorial = inject(ManuscriptEditorialService);
+  private readonly evidenceInspector = inject(EvidenceInspectorService);
+  private readonly sourceRag = inject(SourceRagPipelineService);
   private readonly editorArea = viewChild<ElementRef<HTMLTextAreaElement>>('editorArea');
 
   projectId = input<string>('default_project');
@@ -180,28 +241,82 @@ export class PartInspectorModalComponent {
   runCritique = output<BookPart>();
   applySurgicalRevision = output<BookPart>();
   renumberAllFootnotes = output<void>();
+  partUpdated = output<BookPart>();
   contentChanged = output<void>();
   closeModal = output<void>();
 
   readonly showRagInjector = signal<boolean>(true);
   readonly showHistoryDrawer = signal<boolean>(false);
   readonly showEmpiricalStudio = signal<boolean>(false);
+  readonly showEvidenceInspector = signal<boolean>(false);
+  readonly showReviewNotesDrawer = signal<boolean>(false);
   readonly historyRefreshToken = signal<number>(0);
   readonly activeParagraph = signal<number>(1);
   readonly editorNotice = signal<string>('');
+  readonly isRestructuringHarvard = this.editorial.isRestructuringHarvard;
+  readonly isEnrichingPart = this.editorial.isEnrichingPart;
+  readonly unresolvedReviewNotesCount = computed(() =>
+    (this.part().reviewNotes || []).filter((n) => !n.resolved).length
+  );
+  readonly evidenceReport = computed(() =>
+    this.evidenceInspector.inspectChapterEvidence(this.part(), this.sourceRag.getIndexedChunks())
+  );
   private cursorStart: number | null = null;
   private cursorEnd: number | null = null;
+
+  constructor() {
+    effect(() => {
+      const el = this.editorArea()?.nativeElement;
+      const content = this.part().content || '';
+      if (el && el.value !== content) {
+        el.value = content;
+      }
+    });
+  }
 
   toggleHistoryDrawer(): void {
     const next = !this.showHistoryDrawer();
     this.showHistoryDrawer.set(next);
-    if (next) this.showEmpiricalStudio.set(false);
+    if (next) {
+      this.showEmpiricalStudio.set(false);
+      this.showEvidenceInspector.set(false);
+    }
   }
 
   toggleEmpiricalStudio(): void {
     const next = !this.showEmpiricalStudio();
     this.showEmpiricalStudio.set(next);
-    if (next) this.showHistoryDrawer.set(false);
+    if (next) {
+      this.showHistoryDrawer.set(false);
+      this.showEvidenceInspector.set(false);
+    }
+  }
+
+  toggleEvidenceInspector(): void {
+    const next = !this.showEvidenceInspector();
+    this.showEvidenceInspector.set(next);
+    if (next) {
+      this.showHistoryDrawer.set(false);
+      this.showEmpiricalStudio.set(false);
+      this.showReviewNotesDrawer.set(false);
+    }
+  }
+
+  toggleReviewNotesDrawer(): void {
+    const next = !this.showReviewNotesDrawer();
+    this.showReviewNotesDrawer.set(next);
+    if (next) {
+      this.showHistoryDrawer.set(false);
+      this.showEmpiricalStudio.set(false);
+      this.showEvidenceInspector.set(false);
+    }
+  }
+
+  handleReviewNotesChange(reviewNotes: PartReviewNote[]): void {
+    const current = this.part();
+    this.partUpdated.emit({ ...current, reviewNotes });
+    this.contentChanged.emit();
+    this.editorNotice.set('✅ تێبینییەکانی سەرپەرشتیار پاشەکەوت کران.');
   }
 
   triggerRenumberFootnotes(): void {
@@ -238,10 +353,10 @@ export class PartInspectorModalComponent {
       this.cursorEnd,
       payload.formattedCitation
     );
-    this.applyPartContent(res.updatedContent);
-    if (payload.sourceLine && !(current.sourcesLedger || '').includes(payload.sourceLine)) {
-      current.sourcesLedger = [current.sourcesLedger || '', payload.sourceLine].filter(Boolean).join('\n');
-    }
+    const nextLedger = payload.sourceLine && !(current.sourcesLedger || '').includes(payload.sourceLine)
+      ? [current.sourcesLedger || '', payload.sourceLine].filter(Boolean).join('\n')
+      : current.sourcesLedger;
+    this.emitUpdatedPart(res.updatedContent, nextLedger);
     const el = this.editorArea()?.nativeElement;
     if (el) {
       el.value = res.updatedContent;
@@ -263,7 +378,7 @@ export class PartInspectorModalComponent {
       this.saveRevisionSnapshot('پێش لکاندنی خشتەی ئاماری');
     }
     const nextContent = current.content?.trim() ? `${current.content.trim()}\n\n${trimmed}\n` : `${trimmed}\n`;
-    this.applyPartContent(nextContent);
+    this.emitUpdatedPart(nextContent);
     const el = this.editorArea()?.nativeElement;
     if (el) el.value = nextContent;
     this.contentChanged.emit();
@@ -275,8 +390,8 @@ export class PartInspectorModalComponent {
     if (current.content?.trim() && current.content !== snap.content) {
       this.saveRevisionSnapshot('پێش گەڕانەوە بۆ وەشانی پێشوو');
     }
-    this.applyPartContent(snap.content);
-    if (snap.sourcesLedger !== undefined) current.sourcesLedger = snap.sourcesLedger;
+    const nextLedger = snap.sourcesLedger !== undefined ? snap.sourcesLedger : current.sourcesLedger;
+    this.emitUpdatedPart(snap.content, nextLedger);
     const el = this.editorArea()?.nativeElement;
     if (el) el.value = snap.content;
     this.contentChanged.emit();
@@ -292,11 +407,45 @@ export class PartInspectorModalComponent {
       return;
     }
     this.saveRevisionSnapshot('پێش بەرزکردنەوەی زاراوەی ئەکادیمی');
-    this.applyPartContent(res.updatedText);
+    this.emitUpdatedPart(res.updatedText);
     const el = this.editorArea()?.nativeElement;
     if (el) el.value = res.updatedText;
     this.contentChanged.emit();
     this.editorNotice.set(`✅ ${res.replacementsCount} دەستەواژەی نافەرمی بۆ زاراوەی زانستیی ئەکادیمی بەرز کرانەوە.`);
+  }
+
+  async applyHarvardRestructure(): Promise<void> {
+    const current = this.part();
+    if (!current.content?.trim()) return;
+    this.editorNotice.set('⏳ خەریکی ڕێکخستنەوەی ڕستەسازی و ڕەوانبێژیی سۆرانی بەپێی ستانداردی هارڤارد...');
+    const res = await this.editorial.restructurePartHarvardSorani(current);
+    if (!res.accepted) {
+      this.editorNotice.set(res.notice);
+      return;
+    }
+    this.saveRevisionSnapshot('پێش ڕێکخستنەوەی ڕستەسازی و ڕەوانبێژیی هارڤارد');
+    this.partUpdated.emit(res.updatedPart);
+    const el = this.editorArea()?.nativeElement;
+    if (el) el.value = res.updatedPart.content;
+    this.contentChanged.emit();
+    this.editorNotice.set(res.notice);
+  }
+
+  async enrichWithExamplesAndSources(): Promise<void> {
+    const current = this.part();
+    if (!current.content?.trim()) return;
+    this.editorNotice.set('⏳ خەریکی گەڕان بەدوای سەرچاوەی زانستیی پشتڕاستکراو و زیادکردنی نموونەی لێکۆڵینەوە...');
+    const res = await this.editorial.enrichPartWithResearchAndSources(current);
+    if (!res.accepted) {
+      this.editorNotice.set(res.notice);
+      return;
+    }
+    this.saveRevisionSnapshot('پێش زیادکردنی نموونەی لێکۆڵینەوە و سەرچاوەی زانستی');
+    this.partUpdated.emit(res.updatedPart);
+    const el = this.editorArea()?.nativeElement;
+    if (el) el.value = res.updatedPart.content;
+    this.contentChanged.emit();
+    this.editorNotice.set(res.notice);
   }
 
   private saveRevisionSnapshot(reason: string): void {
@@ -306,9 +455,18 @@ export class PartInspectorModalComponent {
   }
 
   private applyPartContent(value: string): void {
+    this.emitUpdatedPart(value);
+  }
+
+  private emitUpdatedPart(value: string, sourcesLedger?: string): void {
     const current = this.part();
-    current.content = value;
     const trimmed = value.trim();
-    current.wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
+    const wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
+    this.partUpdated.emit({
+      ...current,
+      content: value,
+      wordCount,
+      ...(sourcesLedger !== undefined ? { sourcesLedger } : {})
+    });
   }
 }

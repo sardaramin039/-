@@ -65,7 +65,7 @@ class CrawlerEngine {
       year: book.year || new Date().getFullYear(),
       language: book.language || 'ckb',
       description: book.description || '',
-      coverImage: book.coverImage || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
+      coverImage: book.coverImage || '/book-cover-default.svg',
       sourceUrl: book.sourceUrl || '',
       sourceName: book.sourceName || 'ئیندێکسی ئەکادیمی',
       sourceId: book.sourceId || 'custom',

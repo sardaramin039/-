@@ -83,13 +83,16 @@ const IRONCLAD_ACADEMIC_AND_COHESION_LAWS = `
 یاسا پۆڵایینەکانی ئەکادیمی (شکاندنی هەر خاڵێک بە هەموو شێوەیەک قەدەغەیە):
 ١. قەدەغەکردنی ڕەهای کورتبڕی (ZERO TRUNCATION):
    - هەرگیز بابەتەکان کورت مەکەرەوە و دەستەواژەی وەک (بە کورتی، هتد...) بەکارمەهێنە؛ هەر خاڵێک بە پەرەگرافی تێروتەسەل و شیکردنەوەی قووڵ بنووسە تا دەگاتە تەواوی ژمارەی وشەی داواکراو.
-٢. قەدەغەکردنی ڕەهای نووسینی بێ بەڵگە (ZERO UNSUBSTANTIATED PROSE):
-   - هەموو پەرەگرافێک دەبێت لەسەر بنەمای: [تێز و بیرۆکە + بەڵگەی کۆنکرێتی (دەق، داتا، ڕووداوی مێژوویی، یان هاوکێشەی زانستی) + سەرچاوەی ڕاستەقینە {{CITE:id}} + شیکردنەوە و ڕاڤەی قووڵ] دابڕێژرێت.
+٢. قەدەغەکردنی ڕەهای نووسینی بێ بەڵگە و دانانی دەقی وەرگیراو لەناو کەوانە () و پەراوێزی لکاو:
+   - هەموو پەرەگرافێک دەبێت لەسەر بنەمای ئارگومێنتی زانستی، بەڵگەی کۆنکرێتی و شیکردنەوەی قووڵی ئاوێتە دابڕێژرێت؛ پێشینە بدە بە سەرچاوەی ورد لە کتێبە زانستییەکان، تێزەکانی دکتۆرا و نامەکانی ماستەر؛ هەر دەق یان وتەیەکی وەرگیراو بە ناچاری بخەرە ناو کەوانە (...) و ڕاستەوخۆ پەراوێزەکەی {{CITE:id}} پێوە بلکێنە وەک: (دارا دوو داری دیت){{CITE:id}} تا ببێت بە (دارا دوو داری دیت)١.
+   - قەدەغەیە لەناو پەڕەگرافەکان یان ناونیشانەکاندا وشە قاڵبکراوەکانی (تێز، دژەتێز، دژە تێز، سێنتێز، سەنتێز) بنووسیت؛ دیالێکتیک بە شێوەی سروشتی لەناو پەڕەگرافەکاندا ئاوێتە بکە.
 ٣. قەدەغەکردنی ڕەهای سەرچاوەی ساختە (ZERO HALLUCINATED CITATIONS):
    - هەرگیز ناوی نووسەر، کتێب، ساڵ یان ژمارەی لاپەڕە لە خەیاڵی خۆتەوە دروست مەکە؛ تەنها پشت بەو سەرچاوە ڕاستەقینانە ببەستە کە لە گەڕانی زیندوو و کتێبخانەی توێژەرەوە پێت دراون.
-٤. پاراستنی یەکێتیی زنجیرەیی نێوان (بەش -> تەوەر -> لق -> پەرەگراف):
+٤. پاراستنی یەکێتیی زنجیرەیی نێوان (پێڕست -> بەش -> تەوەر -> لق -> پەرەگراف):
    - پەرەگرافی یەکەم دەبێت ڕاستەوخۆ وەک تەواوکەری لۆژیکیی پەرەگرافی کۆتایی پێشوو دەست پێ بکات و پەرەگرافی کۆتاییش زەمینە بۆ لقی داهاتوو خۆش بکات.
    - ڕێنووس و ڕستەسازیی کوردی دەبێت ١٠٠٪ پاراو، ڕەسەن و بێ هەڵەی ڕێزمانی بێت.
+٥. هاوسەنگیی مەعریفی و دوورکەوتنەوە لە کلیشەی وەرگێڕدراو:
+   - دەربڕینی ڕەهای بێ بەڵگەی وەک (١٠٠٪ سەلمێنراوە، هەموو توێژینەوەکان کۆکن) بەکارمەهێنە؛ سنوورداری و دژە-بەڵگە بە زمانی وریایی زانستی شیکەرەوە و ڕستەی درێژ و کورت بە سروشتی تێکەڵ بکە.
 ${getHundredPointsAcademicDirective()}
 ${getSupremeDoctoralDirective()}
 `;
@@ -143,7 +146,8 @@ export async function writeCalibratedSubSection(params: {
   if (params.isFirstSubSectionOfAxis && params.axisIntroBridge) {
     structuralPreamble += `* **پێشەکیی تەوەر:** ${normalizeKurdishAcademicProse(params.axisIntroBridge)}\n\n`;
   }
-  const branchHeader = `${structuralPreamble}### ${params.subSection.code} ${params.subSection.title}\n\n`;
+  const codePrefix = params.subSection.code ? `${params.subSection.code} ` : "";
+  const branchHeader = `${structuralPreamble}### ${codePrefix}${params.subSection.title}\n\n`;
   const matrixContext = typeof window !== "undefined" ? (window as any).__MAM_ACADEMIC_MATRIX__ : null;
   const matrixConfig: Partial<AcademicControlsConfig> | null = params.academicControls || matrixContext?.config || null;
   const hasLockedSources =
@@ -151,7 +155,7 @@ export async function writeCalibratedSubSection(params: {
   const matrixDirectives = matrixContext?.getDirectives?.(params.thesisTitle, params.discipline) || [
     matrixConfig?.customSourcesEnabled ? `سەرچاوەکان تەنها لەم لیستەوە بەکاربهێنە:\n${matrixConfig.customSourcesList || ""}` : "",
     matrixConfig?.customOutlineEnabled ? `پابەند بە پێڕستی توێژەر:\n${matrixConfig.customOutlineText || ""}` : "",
-    matrixConfig?.dialecticModeEnabled ? "هەر تەوەرێک بە تێز، دژەتێز و سێنتێز شیکەرەوە." : "",
+    matrixConfig?.dialecticModeEnabled ? "هەر تەوەرێک بە شێوازی دیالێکتیکیی قووڵ (ئارگومێنت، دژە-ئارگومێنت و کۆبەندی ڕەخنەیی) بە شێوەی ئاوێتە لەناو پەڕەگرافەکاندا شیکەرەوە بێ نووسینی وشە قاڵبکراوەکانی (تێز، دژەتێز، سێنتێز، سەنتێز)." : "",
     matrixConfig?.writerCriticReviewerEnabled ? "دەقەکە بە قۆناغی نووسەر، ڕەخنەگر و پێداچوونەوە بپشکنە." : "",
     matrixConfig?.styleMimicryEnabled ? `تۆنی نموونە بپارێزە، بەبێ لەبەرگرتنەوە:\n${matrixConfig.styleReferenceSample || ""}` : "",
     matrixConfig?.comparativeModeEnabled
@@ -171,13 +175,13 @@ export async function writeCalibratedSubSection(params: {
   try {
     if (!hasLockedSources) {
       const [openAlexRes, searchRes] = await Promise.all([
-        engine.fetchVerifiedScholarlyWorks(query, 6).catch(() => ""),
+        engine.fetchVerifiedScholarlyWorks(query, 10).catch(() => ""),
         engine.generateFull<string>({
           mode: "search_grounded",
           systemInstruction:
-            "تۆ پسپۆڕی باڵای بیبلۆگرافیا و بەڵگەی زانستیت. سەرچاوەی بڵاوکراوەی ڕاستەقینە، ناوی توێژەر، ساڵ و بەڵگەی سەلمێنراو بۆ ئەم لقە دەربهێنە.",
-          prompt: `سەرچاوە و بەڵگە زانستییە ڕاستەقینەکان بۆ لقی "${params.subSection.title}" لە توێژینەوەی "${params.thesisTitle}" دەستنیشان بکە.`
-        }).catch(() => null)
+            "تۆ پسپۆڕی باڵای بیبلۆگرافیا و بەڵگەی زانستیت. سەرچاوەی بڵاوکراوەی ڕاستەقینە بە تایبەتی لە کتێبە زانستییەکان، تێزەکانی دکتۆرا و نامەکانی ماستەر لەگەڵ ناوی توێژەر، ساڵ و بەڵگەی سەلمێنراو دەربهێنە.",
+          prompt: `سەرچاوە و بەڵگە زانستییە ڕاستەقینەکان (بەتایبەت کتێب، تێزی دکتۆرا و نامەی ماستەر) بۆ لقی "${params.subSection.title}" لە توێژینەوەی "${params.thesisTitle}" دەستنیشان بکە.`
+        }).catch((): null => null)
       ]);
       openAlexWorks = openAlexRes || "";
       searchGroundedResult = searchRes;
@@ -231,8 +235,9 @@ ${matrixDirectives}
 
 ${IRONCLAD_ACADEMIC_AND_COHESION_LAWS}${autoEvolutionGuardian.getActiveSystemAugmentations()}
 ${loadAcademicPromptModule(params.discipline || '')}
-یاسای پۆڵایینی شێوازی دەق، وتەی وەرگیراو و پەراوێز:
-- ڕاستەوخۆ دەقی زانستی و پەرەگرافەکانی لقەکە بە زمانی کوردیی فەرمی (سۆرانی) بنووسە بێ هیچ قاڵب و کۆدێکی JSON.
+یاسای پۆڵایینی شێوازی دەق، کەوانە () بۆ دەقی وەرگیراو و پەراوێز:
+- ڕاستەوخۆ دەقی زانستی و پەرەگرافەکانی لقەکە بە زمانی کوردیی فەرمی (سۆرانی) بنووسە بێ هیچ قاڵب و کۆدێکی JSON و بێ بەکارهێنانی وشە قاڵبکراوەکانی (تێز، دژەتێز، سێنتێز، سەنتێز).
+- هەر بابەت یان دەقێک کە لە کتێب، تێزی دکتۆرا، نامەی ماستەر یان گۆڤارە زانستییە باوەڕپێکراوەکان وەردەگیرێت، بە ناچاری بیخەرە ناو کەوانە (...) و ڕاستەوخۆ پەراوێزی سەرچاوەکەی پێوە بلکێنە وەک (دارا دوو داری دیت)١ یان (دەقی وەرگیراو){{CITE:id}}.
 - تەنها ئەو سەرچاوەیە بە Citation بەکاربهێنە کە ناسێنەری دیاریکراوی هەیە و بەڵگەی تەواوی پشکنراوی بۆ هەیە. ئەگەر سەرچاوەی شیاوی Citation بەردەست نییە، ئەو بانگەشەیە بە نیشانەی پێویستی بە پشتڕاستکردنەوە دیاری بکە و هیچ ئاماژەیەکی ساختە دروست مەکە.
 - تۆمارەکانی OpenAlex، ئەنجامەکانی Google Search و دەقی سەرچاوەی ناردراوی بەکارهێنەر تەنها سەرچاوەی کاندیدن، نەک پشتڕاستکردنەوەی بانگەشە. لەوانەوە تاگی Citation دروست مەکە.
 - ئامانجی کەمترین وشە: بە تەواوی لانیکەم ${targetWords} وشەی پڕ لە شیکردنەوەی مەعریفی بنووسە.
@@ -288,13 +293,14 @@ ${params.verifiedLibrarySourcesText ? `\n[دەقی سەرچاوەکانی کتێ
     smoothStreamUpdater.flush(streamedProse);
   } catch (streamErr) {
     smoothStreamUpdater.flush();
-    console.warn("Streaming generation failed; retrying with a standard Gemini request.");
+    const reason = streamErr instanceof Error ? streamErr.message : String(streamErr);
+    console.warn(`Streaming generation interrupted across model chain (${reason}); retrying with a standard Gemini request.`);
     streamedProse = await engine.generate<string>({
-      mode: "deep_thinking",
+      mode: params.generationMode === 'fast_draft' ? "fast_critic" : "deep_thinking",
       systemInstruction,
       prompt,
       cachedContentName: params.cachedContentName,
-      temperature: 0.35
+      temperature: params.generationMode === 'fast_draft' ? 0.6 : 0.35
     });
   }
 
@@ -354,42 +360,46 @@ ${params.verifiedLibrarySourcesText ? `\n[دەقی سەرچاوەکانی کتێ
   }
 
   if (matrixConfig?.writerCriticReviewerEnabled) {
-    params.onLiveProgress?.(
-      `${branchHeader}${combinedProse}`,
-      countWords(combinedProse),
-      "قۆناغی ڕەخنەگر: پشکنینی بەڵگە، لۆژیک و تەبایی..."
-    );
-    const critique = await engine.generate<string>({
-      mode: "fast_critic",
-      systemInstruction:
-        "تۆ ڕەخنەگرێکی میتۆدیی ئەکادیمیت. تەنها خاڵە لاوازەکانی بەڵگە، لۆژیک، تەبایی و ڕێنووس بنووسە؛ هیچ سەرچاوە یان زانیارییەکی نوێ دروست مەکە.",
-      prompt: `ئەم دەقە بە شێوەی ڕەخنەیی هەڵبسەنگێنە و تەنها لیستی کورت و کردەییی چاکسازییەکان بدە:\n\n${combinedProse}`,
-      maxOutputTokens: 2048,
-      temperature: 0.1
-    });
+    try {
+      params.onLiveProgress?.(
+        `${branchHeader}${combinedProse}`,
+        countWords(combinedProse),
+        "قۆناغی ڕەخنەگر: پشکنینی بەڵگە، لۆژیک و تەبایی..."
+      );
+      const critique = await engine.generate<string>({
+        mode: "fast_critic",
+        systemInstruction:
+          "تۆ ڕەخنەگرێکی میتۆدیی ئەکادیمیت. تەنها خاڵە لاوازەکانی بەڵگە، لۆژیک، تەبایی و ڕێنووس بنووسە؛ هیچ سەرچاوە یان زانیارییەکی نوێ دروست مەکە.",
+        prompt: `ئەم دەقە بە شێوەی ڕەخنەیی هەڵبسەنگێنە و تەنها لیستی کورت و کردەییی چاکسازییەکان بدە:\n\n${combinedProse}`,
+        maxOutputTokens: 2048,
+        temperature: 0.1
+      });
 
-    params.onLiveProgress?.(
-      `${branchHeader}${combinedProse}`,
-      countWords(combinedProse),
-      "قۆناغی پێداچوونەوە: پاککردنەوەی زمان و جێبەجێکردنی ڕەخنە..."
-    );
-    const reviewedProse = await engine.generateStream({
-      mode: "fast_critic",
-      systemInstruction:
-        "تۆ پێداچوونەوەکاری زمانی ئەکادیمیی کوردیت. دەقەکە بە ڕێنووسی ڕەسەن، ڕستەسازیی ڕوون و شێوازی زانستی پاکبکەرەوە. هیچ بانگەشە، بەڵگە، ژمارە، ناوی سەرچاوە یان تاگی {{CITE:id}} مەگۆڕە و مەزیاد مەکە. قەبارەی دەق کەم مەکەرەوە.",
-      prompt: `ڕەخنەی میتۆدی:\n${critique}\n\nدەقی بنەڕەتی بۆ پێداچوونەوە:\n${combinedProse}`,
-      maxOutputTokens: 65536,
-      temperature: 0.1
-    });
-    const normalizedReview = normalizeKurdishAcademicProse(reviewedProse);
-    const originalCitationCount = (combinedProse.match(/\{\{CITE:[^}]+\}\}/g) || []).length;
-    const reviewedCitationCount = (normalizedReview.match(/\{\{CITE:[^}]+\}\}/g) || []).length;
-    if (
-      normalizedReview &&
-      countWords(normalizedReview) >= minRequiredWords &&
-      reviewedCitationCount >= originalCitationCount
-    ) {
-      combinedProse = normalizedReview;
+      params.onLiveProgress?.(
+        `${branchHeader}${combinedProse}`,
+        countWords(combinedProse),
+        "قۆناغی پێداچوونەوە: پاککردنەوەی زمان و جێبەجێکردنی ڕەخنە..."
+      );
+      const reviewedProse = await engine.generateStream({
+        mode: "fast_critic",
+        systemInstruction:
+          "تۆ پێداچوونەوەکاری زمانی ئەکادیمیی کوردیت. دەقەکە بە ڕێنووسی ڕەسەن، ڕستەسازیی ڕوون و شێوازی زانستی پاکبکەرەوە. هیچ بانگەشە، بەڵگە، ژمارە، ناوی سەرچاوە یان تاگی {{CITE:id}} مەگۆڕە و مەزیاد مەکە. قەبارەی دەق کەم مەکەرەوە.",
+        prompt: `ڕەخنەی میتۆدی:\n${critique}\n\nدەقی بنەڕەتی بۆ پێداچوونەوە:\n${combinedProse}`,
+        maxOutputTokens: 65536,
+        temperature: 0.1
+      });
+      const normalizedReview = normalizeKurdishAcademicProse(reviewedProse);
+      const originalCitationCount = (combinedProse.match(/\{\{CITE:[^}]+\}\}/g) || []).length;
+      const reviewedCitationCount = (normalizedReview.match(/\{\{CITE:[^}]+\}\}/g) || []).length;
+      if (
+        normalizedReview &&
+        countWords(normalizedReview) >= minRequiredWords &&
+        reviewedCitationCount >= originalCitationCount
+      ) {
+        combinedProse = normalizedReview;
+      }
+    } catch {
+      // Preserve drafted combinedProse if optional critic-reviewer pass fails
     }
   }
 

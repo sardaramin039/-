@@ -39,11 +39,11 @@ class UsageQuotaService {
 
   resolveSubject(req: Request): { key: string; scope: 'user' | 'session'; limit: number } {
     const uid = typeof (req as AuthRequest).user?.uid === 'string' ? (req as AuthRequest).user!.uid.trim() : '';
-    if (uid) return { key: `uid:${uid}`, scope: 'user', limit: parseLimit(process.env['DAILY_WORD_QUOTA_AUTH'], 30_000) };
+    if (uid) return { key: `uid:${uid}`, scope: 'user', limit: parseLimit(process.env['DAILY_WORD_QUOTA_AUTH'], 150_000) };
     const rawSess = req.header('x-mam-session')?.trim() || '';
     const sessionTag = SESSION_HEADER_RE.test(rawSess) ? rawSess : 'anon';
     const ip = (req.ip || 'unknown').slice(0, 64);
-    return { key: `sess:${ip}:${sessionTag}`, scope: 'session', limit: parseLimit(process.env['DAILY_WORD_QUOTA_GUEST'], 8_000) };
+    return { key: `sess:${ip}:${sessionTag}`, scope: 'session', limit: parseLimit(process.env['DAILY_WORD_QUOTA_GUEST'], 60_000) };
   }
 
   private pruneIfNeeded(todayUtc: string): void {

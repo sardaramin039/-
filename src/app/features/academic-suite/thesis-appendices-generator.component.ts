@@ -105,10 +105,11 @@ export const TEMPLATES: AppendixTemplate[] = [
       <!-- Template Selector -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         @for (tpl of templates(); track tpl.id) {
-          <div
+          <button
+            type="button"
             (click)="selectTemplate(tpl)"
             [class]="selectedTemplate().id === tpl.id ? 'border-emerald-600 bg-emerald-50/40 ring-2 ring-emerald-500/20' : 'border-stone-200 bg-stone-50 hover:bg-stone-100/80'"
-            class="p-4 rounded-xl border transition cursor-pointer space-y-2">
+            class="w-full text-right p-4 rounded-xl border transition cursor-pointer space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold text-stone-900">{{ tpl.titleKurdish }}</span>
               <mat-icon [class]="selectedTemplate().id === tpl.id ? 'text-emerald-600' : 'text-stone-400'" class="text-sm">
@@ -118,7 +119,7 @@ export const TEMPLATES: AppendixTemplate[] = [
             <p class="text-[11px] text-stone-500 line-clamp-2 leading-relaxed">
               {{ tpl.description }}
             </p>
-          </div>
+          </button>
         }
       </div>
 

@@ -21,6 +21,10 @@ import { resolveDoi, lookupIsbn, lookupIssn } from '../../helpers/extended-acade
 import { crawlerEngine } from '../../services/crawler-engine';
 import { academicSearchService } from '../../services/academic-search.service';
 import { sourceVerificationService } from '../services/source-verification.service';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export function createAcademicRouter(getGeminiClient: () => GoogleGenAI): Router {
   const router = Router();
@@ -66,13 +70,13 @@ export function createAcademicRouter(getGeminiClient: () => GoogleGenAI): Router
       const fullSystemPrompt = `${SYSTEM_PROMPT_REFINE}\n\n${libraryPrompt}`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: [userPrompt],
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           systemInstruction: fullSystemPrompt,
           temperature: 0.2,
           responseMimeType: 'application/json'
-        }
+        })
       });
 
       const responseText = response.text;
@@ -254,12 +258,12 @@ ${JSON.stringify(sourceContext, null, 2)}
 }`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           responseMimeType: 'application/json',
           temperature: 0.15
-        }
+        })
       });
 
       const parsed = robustParseJson(response.text || '{}') as Record<string, unknown>;

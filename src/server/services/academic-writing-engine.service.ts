@@ -1,6 +1,11 @@
 import { GoogleGenAI } from '@google/genai';
 import { disciplineProfileService } from './discipline-profile.service';
 import { GeminiCoreEngine } from '../../lib/gemini/core-engine';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  normalizeGeminiModel,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export interface ArgumentNode {
   id: string;
@@ -107,19 +112,19 @@ export class AcademicWritingEngineService {
 
     try {
       const ai = getGeminiClient();
-      let targetModel = 'gemini-2.5-flash';
+      let targetModel = DEFAULT_GEMINI_PRIMARY_MODEL;
       try {
         const { flash } = await GeminiCoreEngine.getInstance().getOptimalModels();
-        if (flash) targetModel = flash;
+        if (flash) targetModel = normalizeGeminiModel(flash);
       } catch {}
       const response = await ai.models.generateContent({
         model: targetModel,
         contents: prompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(targetModel, {
           responseMimeType: 'application/json',
           temperature: 0.3,
           maxOutputTokens: 4_096
-        }
+        })
       });
       const parsed: unknown = JSON.parse(response.text || '{}');
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -141,7 +146,7 @@ export class AcademicWritingEngineService {
         throw new Error('Argument architecture response is incomplete.');
       }
 
-      const argumentsList: ArgumentNode[] = rawArguments.slice(0, MAX_ARGUMENTS).flatMap((raw: unknown, index: number) => {
+      const argumentsList: ArgumentNode[] = rawArguments.slice(0, MAX_ARGUMENTS).flatMap((raw: unknown, index: number): ArgumentNode[] => {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
         const item = raw as Record<string, unknown>;
         const claim = normalizeInput(item['claim'], 2_000);

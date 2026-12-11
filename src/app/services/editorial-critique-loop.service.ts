@@ -2,7 +2,11 @@ import { Injectable, inject } from '@angular/core';
 import { TerminologyGlossaryService } from './terminology-glossary.service';
 import { ChapterMemoryGuardService, RewriteGuardResult } from './chapter-memory-guard.service';
 import { SourceRagPipelineService } from './source-rag-pipeline.service';
-import { UnifiedWritingGatewayService } from './unified-writing-gateway.service';
+import { CloudWorkspaceSyncService } from './cloud-workspace-sync.service';
+import {
+  detectOverconfidentEpistemicClaims,
+  detectRoboticAcademicClichés
+} from '../../lib/gemini/kurdish-orthography.helper';
 
 export interface EditorialPartRef {
   id: number;
@@ -17,11 +21,12 @@ export interface EditorialCritiqueReport {
   terminologyIssues: string[];
   ungroundedClaims: string[];
   repetitionFindings: string[];
+  styleAndEpistemicWarnings?: string[];
   overlapPercent: number;
   aiPeerReview?: string;
 }
 
-const CITATION_SIGNAL_RX = /\[\d{1,4}\]|\^\d{1,4}\b|\([^()\n]{2,80}(?:1[89]\d{2}|20\d{2}|١٩[٠-٩]{2}|٢٠[٠-٩]{2})[^()\n]{0,25}\)|(?:بەپێی|بەگوێرەی|وەک لە|لە لێکۆڵینەوەی|سەرچاوە)/i;
+const CITATION_SIGNAL_RX = /\[\d{1,4}\]|\^\d{1,4}\b|\)[0-9٠-٩۰-۹]{1,3}(?=[\s.,،؛:!؟«»\n]|$)|\([^()\n]{2,80}(?:1[89]\d{2}|20\d{2}|١٩[٠-٩]{2}|٢٠[٠-٩]{2})[^()\n]{0,25}\)|(?:بەپێی|بەگوێرەی|وەک لە|لە لێکۆڵینەوەی|سەرچاوە)/i;
 const FACTUAL_CLAIM_RX = /\d+(?:[.,٫]\d+)?\s*(?:%|٪)|\b(?:19\d{2}|20\d{2}|١٩[٠-٩]{2}|٢٠[٠-٩]{2})\b|(?:ڕێژەی|ئاماری|توێژینەوەکان دەریانخستووە|زۆربەی لێکۆڵینەوەکان)/;
 const REFERENCE_HEADING_RX = /(?:^|\n)\s*(?:#+\s*)?(?:پەراوێزەکان|لیستی سەرچاوەکان|سەرچاوەکان|المصادر|References)\b/i;
 
@@ -30,7 +35,7 @@ export class EditorialCritiqueLoopService {
   private readonly glossary = inject(TerminologyGlossaryService);
   private readonly memoryGuard = inject(ChapterMemoryGuardService);
   private readonly sourceRag = inject(SourceRagPipelineService);
-  private readonly writingGateway = inject(UnifiedWritingGatewayService);
+  private readonly cloudSync = inject(CloudWorkspaceSyncService);
 
   runDeterministicAudit(part: EditorialPartRef, otherParts: EditorialPartRef[]): EditorialCritiqueReport {
     const content = (part.content || '').trim();
@@ -39,11 +44,17 @@ export class EditorialCritiqueLoopService {
     const terminologyIssues = this.glossary.auditTextConsistency(body);
     const ungroundedClaims = this.detectUngroundedClaims(body);
     const { overlapPercent, findings: repetitionFindings } = this.detectInterChapterRepetition(part, otherParts);
+    const styleAndEpistemicWarnings = this.detectStyleAndEpistemicIssues(body);
 
     let integrityBadge: 'strong' | 'needs-review' | 'critical' = 'strong';
     if (terminologyIssues.length >= 2 || ungroundedClaims.length >= 4 || overlapPercent >= 25) {
       integrityBadge = 'critical';
-    } else if (terminologyIssues.length > 0 || ungroundedClaims.length > 0 || overlapPercent >= 12) {
+    } else if (
+      terminologyIssues.length > 0 ||
+      ungroundedClaims.length > 0 ||
+      overlapPercent >= 12 ||
+      styleAndEpistemicWarnings.length >= 2
+    ) {
       integrityBadge = 'needs-review';
     }
 
@@ -54,6 +65,7 @@ export class EditorialCritiqueLoopService {
       terminologyIssues,
       ungroundedClaims,
       repetitionFindings,
+      styleAndEpistemicWarnings,
       overlapPercent,
     };
   }
@@ -78,36 +90,20 @@ export class EditorialCritiqueLoopService {
       lockedTerms.length ? `زاراوە قفڵکراوەکانی پڕۆژە: ${lockedTerms.join('، ')}` : '',
       base.terminologyIssues.length ? `ناتەبایی زاراوە دۆزراوەکان:\n- ${base.terminologyIssues.join('\n- ')}` : '',
       base.ungroundedClaims.length ? `ڕستە ئاماری/مێژووییە بێ-ژێدەرەکان:\n- ${base.ungroundedClaims.join('\n- ')}` : '',
+      base.styleAndEpistemicWarnings?.length ? `تێبینیی زمانەوانی و هاوسەنگیی مەعریفی:\n- ${base.styleAndEpistemicWarnings.join('\n- ')}` : '',
       base.repetitionFindings.length ? `ئاگاداریی دووبارەبوونەوە لەگەڵ بەشەکانی پێشوو (${base.overlapPercent}%):\n- ${base.repetitionFindings.join('\n- ')}` : '',
       ragEvidence ? `بڕگە پەیوەندیدارەکانی سەرچاوە بارکراوەکان (RAG):\n${ragEvidence.slice(0, 3200)}` : '',
       `دەقی بەشەکە:\n${part.content.slice(0, 12000)}`
     ].filter(Boolean).join('\n\n');
 
     try {
-      const outcome = await this.writingGateway.writeSubSection(
-        {
-          thesisTitle: context.projectTitle || 'توێژینەوەی زانستی',
-          level: this.writingGateway.mapAcademicLevel(context.academicLevel),
-          discipline: context.subject,
-          lockedTerminology: lockedTerms.length ? lockedTerms : undefined,
-          chapterTitle: `پێداچوونەوەی ڕەخنەگر: ${part.title}`,
-          sectionTitle: part.title,
-          subSection: {
-            code: `REV-${part.id}`,
-            title: `پێداچوونەوەی زانستیی ${part.title}`,
-            targetWords: 450,
-            microTopicsToCover: ['میتۆدۆلۆژی', 'پشکنینی زاراوە', 'بەڵگەمەندی و سەرچاوە', 'پێشنیاری چاکسازی'],
-            transitionFromPreviousGoal: 'هەڵسەنگاندنی بابەتی و بێلایەن',
-            transitionToNextGoal: 'پێدانی نەخشەی چاکسازیی ورد',
-          },
-          verifiedLibrarySourcesText: reviewPrompt,
-          citationStyle: context.citationStyle,
-        },
-        {
-          directFallback: directFallback ? () => directFallback(reviewPrompt) : undefined,
-        }
+      const text = await this.generateEditorialResponse(
+        reviewPrompt,
+        `تۆ سەرنوسەر و هەڵسەنگێنەری باڵای گۆڤاری زانستیت بە زمانی کوردیی ستاندارد (ئاستی ${context.academicLevel}).`,
+        1024,
+        directFallback
       );
-      return { ...base, aiPeerReview: outcome.text.trim() };
+      return { ...base, aiPeerReview: text };
     } catch {
       return {
         ...base,
@@ -128,37 +124,54 @@ export class EditorialCritiqueLoopService {
       'تەنها ئەم کێشە وردانەی خوارەوە لە دەقەکەدا چاک بکە و هەموو ناوەڕۆکە زانستییەکە بپارێزە:',
       report.terminologyIssues.length ? `١. ڕاستکردنەوەی زاراوە قفڵکراوەکان:\n- ${report.terminologyIssues.join('\n- ')}` : '',
       report.repetitionFindings.length ? `٢. لابردنی دووبارەبوونەوەی ڕستەیی بەبێ کەمکردنەوەی قووڵی:\n- ${report.repetitionFindings.join('\n- ')}` : '',
-      report.aiPeerReview ? `٣. تێبینییەکانی هەڵسەنگێنەر:\n${report.aiPeerReview.slice(0, 1800)}` : '',
+      report.styleAndEpistemicWarnings?.length ? `٣. هاوسەنگکردنی زمانەوانیی وریایی زانستی و لابردنی کلیشە:\n- ${report.styleAndEpistemicWarnings.join('\n- ')}` : '',
+      report.aiPeerReview ? `٤. تێبینییەکانی هەڵسەنگێنەر:\n${report.aiPeerReview.slice(0, 1800)}` : '',
       lockedTerms.length ? `زاراوە قفڵکراوەکان: ${lockedTerms.join('، ')}` : '',
       'یاسای توند و نەگۆڕ: هەرگیز هیچ هێمای پەراوێز ([1])، سەرچاوەی ناو کەوانە، ژمارە، ڕێژەی سەدی، ساڵ، کۆدی DOI/ISBN، یان وتەی ناو کەوانە مەگۆڕە و مەسڕەوە. تەنها دەقی تەواوی چاککراو بگەڕێنەرەوە:',
       part.content,
     ].filter(Boolean).join('\n\n');
 
-    const outcome = await this.writingGateway.writeSubSection(
-      {
-        thesisTitle: context.projectTitle || 'توێژینەوەی زانستی',
-        level: this.writingGateway.mapAcademicLevel(context.academicLevel),
-        discipline: context.subject,
-        lockedTerminology: lockedTerms.length ? lockedTerms : undefined,
-        chapterTitle: part.title,
-        sectionTitle: part.title,
-        subSection: {
-          code: `FIX-${part.id}`,
-          title: part.title,
-          targetWords: Math.max(400, part.content.split(/\s+/).filter(Boolean).length),
-          microTopicsToCover: [part.title],
-          transitionFromPreviousGoal: 'پاراستنی تەواوی ژێدەر و ژمارەکان',
-          transitionToNextGoal: 'باشترکردنی هاوتەریبیی زاراوە و نەهێشتنی دووبارەبوونەوە',
-        },
-        verifiedLibrarySourcesText: revisionPrompt,
-        citationStyle: context.citationStyle,
-      },
-      {
-        directFallback: directFallback ? () => directFallback(revisionPrompt) : undefined,
-      }
+    const revisedText = await this.generateEditorialResponse(
+      revisionPrompt,
+      `تۆ سەرنوسەری چاکسازی باڵای ئەکادیمیت؛ تەنها دەقی چاککراو بە پاراستنی تەواوی ژمارە و پەراوێزەکان بگەڕێنەرەوە.`,
+      512,
+      directFallback
     );
 
-    return this.memoryGuard.verifyHumanizedRewrite(part.content, outcome.text);
+    return this.memoryGuard.verifyHumanizedRewrite(part.content, revisedText);
+  }
+
+  private async generateEditorialResponse(
+    prompt: string,
+    systemInstruction: string,
+    thinkingTokens: number,
+    directFallback?: (prompt: string) => Promise<string>
+  ): Promise<string> {
+    try {
+      const headers = await this.cloudSync.getRequestHeaders(true);
+      const res = await fetch('/api/gemini/generate', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          prompt,
+          systemInstruction,
+          thinkingTokens,
+          maxOutputTokens: 8192
+        })
+      });
+      const data = await res.json().catch(() => ({})) as { success?: boolean; text?: string; content?: string; error?: string };
+      if (!res.ok || data.success === false) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      const text = (data.text || data.content || '').trim();
+      if (!text) throw new Error('Gemini بەتاڵ وەڵامی دایەوە.');
+      return text;
+    } catch (err) {
+      if (directFallback) {
+        return (await directFallback(prompt)).trim();
+      }
+      throw err;
+    }
   }
 
   private detectUngroundedClaims(body: string): string[] {
@@ -210,6 +223,22 @@ export class EditorialCritiqueLoopService {
 
     const overlapPercent = Math.round((matches / curShingles.size) * 100);
     return { overlapPercent, findings: overlapPercent >= 6 ? sampleFindings : [] };
+  }
+
+  private detectStyleAndEpistemicIssues(body: string): string[] {
+    const warnings: string[] = [];
+    for (const claim of detectOverconfidentEpistemicClaims(body).slice(0, 3)) {
+      warnings.push(`ئیدیعای ڕەهای بێ وریایی زانستی: «${claim}»`);
+    }
+    const cliches = detectRoboticAcademicClichés(body);
+    if (cliches.length > 0) {
+      warnings.push(`دووبارەبوونەوەی دەستەواژەی قاڵبی/وەرگێڕدراو: ${cliches.join('، ')}`);
+    }
+    const wordCount = body.split(/\s+/).filter(Boolean).length;
+    if (wordCount >= 450 && !/^###\s+/m.test(body)) {
+      warnings.push('بەشەکە درێژە بەڵام ناونیشانی لاوەکی (###)ـی لقەکانی تێدا نییە بۆ دابەشکاریی پەیکەری.');
+    }
+    return warnings;
   }
 
   private buildShingles(raw: string): Set<string> {

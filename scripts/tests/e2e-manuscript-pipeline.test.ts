@@ -123,7 +123,7 @@ test('Full E2E 5-Chapter Academic Manuscript Field Test (All 5 Pillars + Real DO
       runningFn,
       'پەراوێزی ژمارەیی کوردی (شیکاگۆ)'
     );
-    assert.ok(enforced.finalText.includes('«بەکارهێنانی سیستەمە زیرەکەکان'), 'Direct quotes must use Kurdish guillemets «...»');
+    assert.ok(enforced.finalText.includes('(بەکارهێنانی سیستەمە زیرەکەکان'), 'Source-derived passages must be enclosed in parentheses () with footnote');
     assert.ok(enforced.finalText.includes('پەراوێزەکانی ئەم بەشە'), 'Chapter must include bottom footnotes block');
     assert.ok(enforced.finalText.includes('لیستی سەرچاوە بەکارهاتووەکان'), 'Chapter must include bibliography block');
     runningFn = enforced.lastFootnoteNum;
@@ -142,7 +142,7 @@ test('Full E2E 5-Chapter Academic Manuscript Field Test (All 5 Pillars + Real DO
   const origCh2 = parts[1].content;
   const savedSnap = historySvc.saveSnapshot(projId, parts[1].id, origCh2, 'پێش دەستکاریکردنی دەستی', parts[1].sourcesLedger);
   assert.ok(savedSnap);
-  const editedCh2 = origCh2.replace('[٣]', '').trim() + '\n\nپەرەگرافێکی زیادکراو بۆ تاقیکردنەوەی گۆڕانکاری.';
+  const editedCh2 = origCh2.replace(')٣', ')').trim() + '\n\nپەرەگرافێکی زیادکراو بۆ تاقیکردنەوەی گۆڕانکاری.';
   const diff = historySvc.computeDiffSummary(savedSnap.content, editedCh2);
   assert.ok(diff.wordDelta > 0, 'Diff should detect added words');
   assert.ok(diff.addedLinesCount >= 1, 'Diff should detect added lines');
@@ -153,7 +153,8 @@ test('Full E2E 5-Chapter Academic Manuscript Field Test (All 5 Pillars + Real DO
   assert.equal(renumbered.totalFootnotes, 9, 'Deleting 1 of 10 footnotes across 5 chapters should renumber sequentially to 9');
   assert.ok(renumbered.changedChaptersCount >= 3, 'Subsequent chapters (3, 4, 5) must be updated sequentially');
   assert.equal(renumbered.updatedParts[4].lastFootnoteNum, 9);
-  assert.ok(renumbered.updatedParts[4].content.includes('[٩]'), 'Final chapter must contain Kurdish sequential footnote [٩]');
+  assert.ok(renumbered.updatedParts[4].content.includes(')٨'), 'Final chapter first parenthesized quote must renumber sequentially from )٩ to )٨');
+  assert.ok(renumbered.updatedParts[4].content.includes('[٩]'), 'Final chapter second citation must renumber sequentially from [١٠] to [٩]');
   assert.ok(!renumbered.updatedParts[4].content.includes('[١٠]'), 'Old gap number [١٠] must be eliminated');
 
   // Verify rollback restores original snapshot cleanly
@@ -184,7 +185,7 @@ test('Full E2E 5-Chapter Academic Manuscript Field Test (All 5 Pillars + Real DO
   assert.ok(documentXml, 'DOCX must contain word/document.xml');
   assert.ok(documentXml.includes('<w:tbl>'), 'DOCX must render Markdown empirical tables as native Word <w:tbl>');
   assert.ok(documentXml.includes('زانکۆی سەلاحەدین'), 'DOCX table cells must preserve Kurdish university rows');
-  assert.ok(documentXml.includes('«بەکارهێنانی سیستەمە زیرەکەکان'), 'DOCX must preserve Kurdish guillemets «...»');
+  assert.ok(documentXml.includes('(بەکارهێنانی سیستەمە زیرەکەکان'), 'DOCX must preserve parenthesized source quotes (...)');
   assert.ok(documentXml.includes('10.14500/aro.11420'), 'DOCX must preserve verified Kurdish journal DOI');
 
   // Build full 8-file submission .zip bundle and inspect contents

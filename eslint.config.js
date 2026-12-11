@@ -33,11 +33,11 @@ export default tseslint.config(
       '@angular-eslint/no-output-native': 'off',
       '@angular-eslint/use-lifecycle-interface': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
-      '@typescript-eslint/no-unused-vars': 'off',
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/ban-ts-comment': 'off',
       '@typescript-eslint/no-empty-function': 'off',
       '@typescript-eslint/no-inferrable-types': 'off',
-      'no-empty': 'off',
+      'no-empty': ['warn', { allowEmptyCatch: true }],
       'prefer-const': 'off',
       'no-useless-assignment': 'off',
       'no-useless-escape': 'off',
@@ -54,11 +54,11 @@ export default tseslint.config(
       '@angular-eslint/template/prefer-control-flow': 'off',
       '@angular-eslint/template/eqeqeq': 'off',
       '@angular-eslint/template/no-autofocus': 'off',
-      '@angular-eslint/template/click-events-have-key-events': 'off',
-      '@angular-eslint/template/interactive-supports-focus': 'off',
+      '@angular-eslint/template/click-events-have-key-events': 'warn',
+      '@angular-eslint/template/interactive-supports-focus': 'warn',
       '@angular-eslint/template/elements-content': 'off',
-      '@angular-eslint/template/label-has-associated-control': 'off',
-      '@angular-eslint/template/alt-text': 'off'
+      '@angular-eslint/template/label-has-associated-control': 'warn',
+      '@angular-eslint/template/alt-text': 'error'
     },
   }
 );

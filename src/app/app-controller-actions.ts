@@ -70,16 +70,25 @@ export abstract class AppControllerActions extends AppControllerBase {
     return calculateWordValidationStatus(chapter, (ch) => this.getChapterTarget(ch));
   }
 
-  fixAllChaptersSpelling(): void {
-    const msg = this.editorController.fixAllChaptersSpelling(this.chapters(), (updated) => this.chapters.set(updated));
+  private syncChaptersAfterFix(updated: ChapterItem[], msg: string | null, onlyId?: number): void {
+    this.chapters.set(updated);
+    this.editorService.setChapters(updated);
+    const cur = this.viewedChapter();
+    if (cur && (onlyId === undefined || cur.id === onlyId)) this.viewedChapter.set(updated.find(c => c.id === cur.id) || cur);
+    this.editorSyncFeedback.scheduleSync(updated, this.refineForm.value, this.manuscriptTitle());
     if (msg) {
       this.searchFeedbackMessage.set(msg);
       setTimeout(() => this.searchFeedbackMessage.set(null), 5000);
     }
   }
 
+  fixAllChaptersSpelling(): void {
+    const msg = this.editorController.fixAllChaptersSpelling(this.chapters(), (u) => this.syncChaptersAfterFix(u, null));
+    if (msg) this.syncChaptersAfterFix(this.chapters(), msg);
+  }
+
   fixChapterSpelling(chapterId: number): void {
-    const msg = this.editorController.fixSingleChapterSpelling(chapterId, this.chapters(), (updated) => this.chapters.set(updated));
+    const msg = this.editorController.fixSingleChapterSpelling(chapterId, this.chapters(), (u) => this.syncChaptersAfterFix(u, null, chapterId));
     if (msg) {
       this.searchFeedbackMessage.set(msg);
       setTimeout(() => this.searchFeedbackMessage.set(null), 5000);
@@ -456,7 +465,26 @@ export abstract class AppControllerActions extends AppControllerBase {
   appendStatsExplanationToChapter(chapter: any) { this.bridge.appendStatsExplanationToChapter(chapter); } simulateEmpiricalStats(chapter: any) { this.bridge.simulateEmpiricalStats(chapter); } applyHarvardActionableImprovement(c: any, item?: any) { this.bridge.applyHarvardActionableImprovement(c, item); } runHarvardAcademicReview(c: any) { this.bridge.runHarvardAcademicReview(c); }
   appendLiteratureGapParagraphToChapter(c: any, text?: any) { this.bridge.appendLiteratureGapParagraphToChapter(c, text); } analyzeLiteratureGap(c: any) { this.bridge.analyzeLiteratureGap(c); } applyEliteCoAuthorMitigatedText(c: any) { this.bridge.applyEliteCoAuthorMitigatedText(c); } analyzeEliteCoAuthorHub(c: any) { this.bridge.analyzeEliteCoAuthorHub(c); }
   applyParaphrasedAlternativeToChapter(c: any, alt?: any) { this.bridge.applyParaphrasedAlternativeToChapter(c, alt); } applyParaphrasedText(c: any) { this.bridge.applyParaphrasedText(c); } runAcademicParaphrase() { this.bridge.runAcademicParaphrase(); } writeSingleChapter(id: number) { this.bridge.writeSingleChapter(id); }
-  writeAllChapters() { this.bridge.writeAllChapters(); } generateMultiStyleCitation() { this.bridge.generateMultiStyleCitation(); } checkChapterPlagiarism(chapter: any) { this.bridge.checkChapterPlagiarism(chapter); } exportSandboxPDF() { this.bridge.exportSandboxPDF(); }
+  writeAllChapters() { this.bridge.writeAllChapters(); }
+  async reviewAllChapterStructure(): Promise<void> {
+    const targetChapters = this.editorService.chapters().length ? this.editorService.chapters() : this.chapters();
+    const reviewedTitle = await this.bridge.branchEngine.reviewAllChapterStructure(targetChapters, this.manuscriptTitle());
+    this.chapters.set(this.editorService.chapters());
+    if (reviewedTitle) {
+      this.refineForm?.patchValue({ title: reviewedTitle });
+    }
+  }
+  async humanizeAllChapters(): Promise<void> {
+    const discipline = this.refineForm?.get('discipline')?.value || 'زانستە ئەکادیمییەکان';
+    const academicLevel = this.refineForm?.get('academicLevel')?.value || 'ماستەر';
+    await this.bridge.branchEngine.humanizeChaptersSequentially(
+      this.manuscriptTitle(),
+      academicLevel,
+      discipline,
+      this.chapters
+    );
+  }
+  generateMultiStyleCitation() { this.bridge.generateMultiStyleCitation(); } checkChapterPlagiarism(chapter: any) { this.bridge.checkChapterPlagiarism(chapter); } exportSandboxPDF() { this.bridge.exportSandboxPDF(); }
   appendPythonSandboxOutputToChapter(chapter: any) { this.bridge.appendPythonSandboxOutputToChapter(chapter); } executePythonDatasetInterpreter(chapter: any) { this.bridge.executePythonDatasetInterpreter(chapter); } copyLatexCode(code: string) { this.bridge.copyLatexCode(code); } generateEliteAcademicAssessment(chapter: any) { this.bridge.generateEliteAcademicAssessment(chapter); }
   copyCitationsToClipboard(txt: string) { this.bridge.copyCitationsToClipboard(txt); } appendCitationToChapter(chapter: any) { this.bridge.appendCitationToChapter(chapter); } analyzeChapterRigor(c: any) { this.bridge.analyzeChapterRigor(c); } resetViva() { this.bridge.resetViva(); } submitVivaDefense(c: any) { this.bridge.submitVivaDefense(c); }
   applyManuscriptUpdate(text: string, mode: 'replace' | 'append' = 'append') {

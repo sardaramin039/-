@@ -105,11 +105,11 @@ test('ScholarlyGroundingService builds bilingual queries, normalizes quotes to �
   ].join('\n\n');
 
   const res = grounding.enforceAcademicCitationsAndQuotes(draft, sources, 4, 'پەراوێزی ژمارەیی کوردی (شیکاگۆ)');
-  assert.ok(res.finalText.includes('«ستانداردکردنی ڕێنووسی سۆرانی بنەمای سەرەکیی گەشەی میدیای زانستییە»'));
-  assert.ok(res.finalText.includes('«مۆدێلە مۆرفۆلۆژییەکان وردیی شیکاریی دەقی کوردی بە شێوەیەکی بەرچاو بەرز دەکەنەوە»'));
+  assert.ok(res.finalText.includes('(ستانداردکردنی ڕێنووسی سۆرانی بنەمای سەرەکیی گەشەی میدیای زانستییە)٥'));
+  assert.ok(res.finalText.includes('(مۆدێلە مۆرفۆلۆژییەکان وردیی شیکاریی دەقی کوردی بە شێوەیەکی بەرچاو بەرز دەکەنەوە)٦'));
   assert.equal(res.quoteCount, 2);
-  assert.ok(res.finalText.includes('[٥]'), 'Footnote numbering must continue sequentially from 4 -> ٥');
-  assert.ok(res.finalText.includes('[٦]'), 'Second footnote must be ٦');
+  assert.ok(res.finalText.includes('[٥]'), 'Footnote definitions must include ٥');
+  assert.ok(res.finalText.includes('[٦]'), 'Second footnote definition must be ٦');
   assert.equal(res.lastFootnoteNum, 6);
   assert.ok(res.finalText.includes('### پەراوێزەکانی ئەم بەشە'));
   assert.ok(res.finalText.includes('### لیستی سەرچاوە بەکارهاتووەکان'));
@@ -177,4 +177,84 @@ test('AdaptiveCitationManager blocks registry and search leads, formatting only 
   assert.ok(result.footnotesBlock.includes('Hashem Ahmadzadeh'));
   assert.ok(!result.footnotesBlock.includes('Kurdish Academy of Letters'));
   assert.equal(cm.getAllSources().length, 1, 'Only the eligible source may enter the bibliography registry');
+});
+
+test('ScholarlyGroundingService formats (دارا دوو داری دیت)١ style, tags books/dissertations/theses, and expands source pool to 14', async () => {
+  const grounding = new ScholarlyGroundingService();
+  const promptBlock = grounding.formatSourcesForPrompt([
+    {
+      id: 'SRC_1',
+      title: 'Kurdish Syntax Monograph',
+      authors: ['D. Azad'],
+      year: '2022',
+      venue: 'Oxford University Press',
+      isbn: '9780190000001',
+      sourceType: 'book',
+      provider: 'googlebooks'
+    },
+    {
+      id: 'SRC_2',
+      title: 'Doctoral Dissertation on Sorani Discourse',
+      authors: ['R. Barzan'],
+      year: '2024',
+      venue: 'Salahaddin University',
+      university: 'Salahaddin University',
+      sourceType: 'dissertation',
+      provider: 'openalex'
+    }
+  ]);
+  assert.ok(promptBlock.includes('[کتێبی ئەکادیمی]'));
+  assert.ok(promptBlock.includes('[تێزی دکتۆرا]'));
+
+  const cited = grounding.enforceAcademicCitationsAndQuotes(
+    'لە دەقی بنەڕەتیدا هاتووە (دارا دوو داری دیت)[SRC_1].',
+    [
+      {
+        id: 'SRC_1',
+        title: 'Kurdish Primer Studies',
+        authors: ['M. Amin'],
+        year: '2021',
+        venue: 'University Press',
+        sourceType: 'book',
+        provider: 'googlebooks'
+      }
+    ],
+    0,
+    'APA'
+  );
+  assert.ok(cited.finalText.includes('(دارا دوو داری دیت)١.'), `Expected attached footnote (دارا دوو داری دیت)١., got: ${cited.finalText}`);
+  assert.equal(cited.quoteCount, 1);
+
+  const origFetch = globalThis.fetch;
+  const manyBooks = Array.from({ length: 16 }, (_, idx) => ({
+    id: `bt_${idx + 1}`,
+    title: `Academic Monograph and PhD Dissertation Study ${idx + 1}`,
+    authors: [`Author ${idx + 1}`],
+    publicationYear: 2020 + (idx % 5),
+    publisher: 'University Press',
+    university: 'University of Sulaimani',
+    sourceType: idx % 2 === 0 ? 'dissertation' : 'book',
+    abstract: 'Detailed empirical monograph analysis of Kurdish academic discourse.',
+    isbn: `9780000000${String(idx + 10)}`,
+    source: 'openalex'
+  }));
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes('/api/scholarly/books-theses')) {
+      return new Response(JSON.stringify({ results: manyBooks }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ results: [] }), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const bundle = await grounding.fetchCredibleSources({
+      projectTitle: 'Academic Monograph and PhD Dissertation Study',
+      partTitle: 'بەشی یەکەم',
+      subject: 'زمانەوانی'
+    });
+    assert.equal(bundle.sources.length, 14, 'Source pool must expand up to 14 high-priority grounded sources');
+    assert.equal(bundle.sources[0].sourceType, 'dissertation');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

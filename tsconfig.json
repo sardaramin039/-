@@ -6,8 +6,8 @@
     "skipLibCheck": true,
     "incremental": true,
     "tsBuildInfoFile": "/tmp/mam-ng-cache/tsbuildinfo.json",
-    "strict": false,
-    "noImplicitAny": false,
+    "strict": true,
+    "noImplicitAny": true,
     "noImplicitOverride": true,
     "noPropertyAccessFromIndexSignature": false,
     "noImplicitReturns": true,
@@ -22,7 +22,7 @@
     "enableI18nLegacyMessageIdFormat": false,
     "strictInjectionParameters": true,
     "strictInputAccessModifiers": true,
-    "strictTemplates": false
+    "strictTemplates": true
   },
   "files": [],
   "references": [

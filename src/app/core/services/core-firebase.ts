@@ -1,6 +1,12 @@
 import { Injectable, signal } from '@angular/core';
-import { auth, googleAuthProvider, safeOnAuthStateChanged } from '../../firebase';
-import { onAuthStateChanged, signInWithPopup, signInAnonymously, signOut, User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
+import {
+  ensureFirebaseLoaded,
+  getCachedFirebaseAuth,
+  getCachedFirebaseSdk,
+  safeObserveAuthState,
+  setFirebaseSessionHint
+} from '../../firebase';
 import { isInternalApiUrl } from '../utils/internal-api-url';
 
 @Injectable({
@@ -16,12 +22,13 @@ export class CoreFirebase {
     if (typeof window !== 'undefined') {
       this.installFetchAuthInterceptor();
       try {
-        safeOnAuthStateChanged(auth, async (user) => {
+        safeObserveAuthState(async (user) => {
           this.currentUser.set(user);
           if (user) {
             try {
               const tokenResult = await user.getIdTokenResult();
-              const role = (tokenResult.claims['role'] as string) ||
+              const role =
+                (tokenResult.claims['role'] as string) ||
                 ((tokenResult.claims['roles'] as string[])?.[0]) ||
                 'student';
               this.userRole.set(role);
@@ -33,9 +40,10 @@ export class CoreFirebase {
           } else {
             this.userRole.set('student');
             this.userClaims.set({});
-            if (typeof window !== 'undefined' && navigator.onLine) {
+            const sdk = getCachedFirebaseSdk();
+            if (sdk && typeof window !== 'undefined' && navigator.onLine) {
               try {
-                await signInAnonymously(auth);
+                await sdk.authMod.signInAnonymously(sdk.auth);
               } catch {
                 // Gracefully operate as offline guest
               }
@@ -53,7 +61,7 @@ export class CoreFirebase {
   }
 
   async getIdToken(forceRefresh = false): Promise<string | null> {
-    const user = auth.currentUser;
+    const user = getCachedFirebaseAuth()?.currentUser ?? this.currentUser();
     if (!user) return null;
     return user.getIdToken(forceRefresh);
   }
@@ -66,7 +74,7 @@ export class CoreFirebase {
       window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         const urlString = typeof input === 'string' ? input : (input instanceof URL ? input.href : input.url);
         if (isInternalApiUrl(urlString)) {
-          const user = auth.currentUser;
+          const user = getCachedFirebaseAuth()?.currentUser ?? this.currentUser();
           if (user) {
             try {
               const token = await user.getIdToken();
@@ -91,10 +99,13 @@ export class CoreFirebase {
   async loginWithGoogle(): Promise<User | null> {
     try {
       this.isAuthLoading.set(true);
-      const res = await signInWithPopup(auth, googleAuthProvider);
+      const { auth, authMod, googleAuthProvider } = await ensureFirebaseLoaded();
+      const res = await authMod.signInWithPopup(auth, googleAuthProvider);
+      setFirebaseSessionHint(true);
       this.currentUser.set(res.user);
       const tokenResult = await res.user.getIdTokenResult();
-      const role = (tokenResult.claims['role'] as string) ||
+      const role =
+        (tokenResult.claims['role'] as string) ||
         ((tokenResult.claims['roles'] as string[])?.[0]) ||
         'student';
       this.userRole.set(role);
@@ -111,7 +122,12 @@ export class CoreFirebase {
   async logout(): Promise<void> {
     try {
       this.isAuthLoading.set(true);
-      await signOut(auth);
+      const authObj = getCachedFirebaseAuth();
+      if (authObj) {
+        const { authMod } = await ensureFirebaseLoaded();
+        await authMod.signOut(authObj);
+      }
+      setFirebaseSessionHint(false);
       this.currentUser.set(null);
       this.userRole.set('student');
       this.userClaims.set({});

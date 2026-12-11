@@ -3,6 +3,7 @@ import type { AuthRequest } from '../../middleware/auth';
 import { z } from 'zod';
 import { geminiSourcesService } from '../services/gemini-sources.service';
 import { apiConfigService } from '../services/api-config.service';
+import { DEFAULT_GEMINI_PRIMARY_MODEL } from '../../lib/gemini/gemini-model-config.helper';
 
 const discoverSourcesSchema = z.object({
   query: z.string().trim().min(1).max(2000),
@@ -81,7 +82,7 @@ export function createGeminiAcademicSourcesRouter(): Router {
     res.json({
       service: 'Gemini Academic Source Discovery',
       mode: isConfigured ? 'Google Gemini + Search Grounding' : 'Free academic indexes',
-      model: isConfigured ? 'gemini-2.5-flash' : 'free',
+      model: isConfigured ? DEFAULT_GEMINI_PRIMARY_MODEL : 'free',
       isConfigured,
       hasKey: isConfigured,
       capabilities: [

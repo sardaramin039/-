@@ -1,5 +1,12 @@
 import axios from 'axios';
 import { searchEuropePmcFallback } from './academic-search-fallback.helper';
+import {
+  type AcademicWorkType,
+  classifyAcademicWorkType,
+  mergeAndRankAcademicPapers,
+  searchCrossrefBooksAndTheses,
+  searchOpenAlexBooksAndTheses,
+} from './academic-books-theses.helper';
 
 export interface AcademicPaper {
   id: string;
@@ -9,6 +16,10 @@ export interface AcademicPaper {
   authors: string[];
   publicationYear: number;
   abstract?: string;
+  publisher?: string;
+  university?: string;
+  sourceType?: AcademicWorkType;
+  relevanceScore?: number;
   source: 'openalex' | 'crossref' | 'googlebooks' | 'kurdisharchive';
   url?: string;
 }
@@ -152,16 +163,26 @@ export class AcademicSearchService {
       if (!Array.isArray(results)) return [];
 
       const papers = results
-        .map((item: any) => ({
-          id: item.id || item.doi || `openalex:${this.stableId(item.display_name || item.title || '')}`,
-          title: String(item.display_name || item.title || '').trim(),
-          doi: item.doi || undefined,
-          authors: item.authorships?.map((a: any) => a.author?.display_name || '').filter(Boolean) || [],
-          publicationYear: Number.isInteger(item.publication_year) ? item.publication_year : 0,
-          abstract: item.abstract_inverted_index ? this.decodeAbstract(item.abstract_inverted_index) : undefined,
-          source: 'openalex' as const,
-          url: item.doi || (item.id ? (String(item.id).startsWith('http') ? item.id : `https://openalex.org/${item.id}`) : undefined),
-        }))
+        .map((item: any): AcademicPaper => {
+          const title = String(item.display_name || item.title || '').trim();
+          const venue = String(item.primary_location?.source?.display_name || item.host_venue?.display_name || '').trim();
+          const institution = String(item.authorships?.[0]?.institutions?.[0]?.display_name || '').trim();
+          const abstract = item.abstract_inverted_index ? this.decodeAbstract(item.abstract_inverted_index) : undefined;
+          const sourceType = classifyAcademicWorkType({ type: item.type, title, venue: `${venue} ${institution}`, abstract });
+          return {
+            id: item.id || item.doi || `openalex:${this.stableId(title)}`,
+            title,
+            doi: item.doi || undefined,
+            authors: item.authorships?.map((a: any) => a.author?.display_name || '').filter(Boolean) || [],
+            publicationYear: Number.isInteger(item.publication_year) ? item.publication_year : 0,
+            abstract,
+            publisher: venue || undefined,
+            university: institution || undefined,
+            sourceType,
+            source: 'openalex' as const,
+            url: item.doi || (item.id ? (String(item.id).startsWith('http') ? item.id : `https://openalex.org/${item.id}`) : undefined),
+          };
+        })
         .filter(item => Boolean(item.title && item.id));
 
       this.setCached(cacheKey, papers);
@@ -226,25 +247,34 @@ export class AcademicSearchService {
       if (!Array.isArray(items)) return [];
 
       const papers = items
-        .map((item: any) => {
+        .map((item: any): AcademicPaper => {
           const year =
             item.published?.['date-parts']?.[0]?.[0] ??
             item.issued?.['date-parts']?.[0]?.[0] ??
             item['published-print']?.['date-parts']?.[0]?.[0] ??
             item['published-online']?.['date-parts']?.[0]?.[0] ??
             item.created?.['date-parts']?.[0]?.[0];
+          const title = String(item.title?.[0] || '').trim();
+          const publisher = String(item.publisher || item['container-title']?.[0] || '').trim();
+          const university = String(item.institution?.[0]?.name || '').trim();
+          const isbn = Array.isArray(item.ISBN) ? String(item.ISBN[0] || '').trim() || undefined : undefined;
           const cleanAbstract = typeof item.abstract === 'string'
             ? item.abstract.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 320)
             : typeof item['container-title']?.[0] === 'string'
               ? `Published in ${item['container-title'][0]}${item.publisher ? ` (${item.publisher})` : ''}`
               : undefined;
+          const sourceType = classifyAcademicWorkType({ type: item.type, title, venue: `${publisher} ${university}`, abstract: cleanAbstract, isbn });
           return {
-            id: item.DOI || `crossref:${this.stableId(item.title?.[0] || '')}`,
-            title: String(item.title?.[0] || '').trim(),
+            id: item.DOI || `crossref:${this.stableId(title)}`,
+            title,
             doi: item.DOI,
+            isbn,
             authors: item.author?.map((a: any) => `${a.given || ''} ${a.family || ''}`.trim()).filter(Boolean) || [],
             publicationYear: Number.isInteger(year) ? year : 0,
             abstract: cleanAbstract,
+            publisher: publisher || undefined,
+            university: university || undefined,
+            sourceType,
             source: 'crossref' as const,
             url: item.URL || (item.DOI ? `https://doi.org/${item.DOI}` : undefined),
           };
@@ -305,9 +335,11 @@ export class AcademicSearchService {
           isbn,
           authors: info.authors || [],
           publicationYear: year,
+          publisher: info.publisher ? String(info.publisher).trim() : undefined,
+          sourceType: 'book' as const,
           source: 'googlebooks' as const,
           url: info.infoLink,
-          abstract: info.description ? info.description.slice(0, 200) + '...' : undefined,
+          abstract: info.description ? info.description.slice(0, 260) + '...' : undefined,
         };
       });
     } catch {
@@ -322,22 +354,26 @@ export class AcademicSearchService {
     try {
       const response = await axios.get('https://openlibrary.org/search.json', {
         params: { q: normalizedQuery, limit: safeLimit },
-        headers: { 'User-Agent': 'Mam-Professor-Academic-Platform/1.0 (mailto:research@mam-library.org)' },
+        headers: { 'User-Agent': AcademicSearchService.USER_AGENT },
         timeout: 8000,
       });
       const docs = response.data?.docs;
       if (!Array.isArray(docs)) return [];
       return docs
-        .map((doc: any) => {
+        .map((doc: any): AcademicPaper => {
+          const title = String(doc.title || '').trim();
           const isbn = Array.isArray(doc.isbn) ? String(doc.isbn[0] || '').trim() || undefined : undefined;
           const publisher = Array.isArray(doc.publisher) ? String(doc.publisher[0] || '').trim() : '';
+          const sourceType = classifyAcademicWorkType({ type: 'book', title, venue: publisher, isbn: isbn || 'openlibrary' });
           return {
-            id: doc.key || isbn || `openlibrary:${this.stableId(doc.title || '')}`,
-            title: String(doc.title || '').trim(),
+            id: doc.key || isbn || `openlibrary:${this.stableId(title)}`,
+            title,
             isbn,
             authors: Array.isArray(doc.author_name) ? doc.author_name.map((a: any) => String(a || '').trim()).filter(Boolean) : [],
             publicationYear: Number.isInteger(doc.first_publish_year) ? doc.first_publish_year : 0,
             abstract: publisher ? `Published by ${publisher} (Open Library Catalog)` : undefined,
+            publisher: publisher || undefined,
+            sourceType,
             source: 'googlebooks' as const,
             url: doc.key ? `https://openlibrary.org${doc.key}` : undefined,
           };
@@ -349,73 +385,52 @@ export class AcademicSearchService {
   }
 
   /**
-   * گەڕانی یەکگرتوو بەناو سەرجەم کەتەلۆگە جیهانییەکان
+   * گەڕانی تایبەتمەند بە کتێبی زانستی، تێزی دکتۆرا و نامەی ماستەر
    */
-  async searchAll(query: string, limit = 6): Promise<AcademicPaper[]> {
+  async searchBooksAndTheses(query: string, limit = 8): Promise<AcademicPaper[]> {
     const normalizedQuery = this.normalizeQuery(query);
     if (!normalizedQuery) return [];
-    const safeLimit = this.normalizeLimit(limit, 6);
-    const subLimit = Math.max(2, Math.ceil(safeLimit / 3));
-    const [openAlex, crossref, googleBooks] = await Promise.all([
-      this.searchOpenAlex(normalizedQuery, subLimit),
-      this.searchCrossRef(normalizedQuery, subLimit),
-      this.searchGoogleBooks(normalizedQuery, subLimit),
+    const safeLimit = this.normalizeLimit(limit, 8);
+    const cacheKey = `books_theses:${normalizedQuery}:${safeLimit}`;
+    const cached = this.getCached(cacheKey);
+    if (cached) return cached;
+
+    const perProvider = Math.max(3, Math.ceil(safeLimit / 2));
+    const [oaBt, crBt, gBooks, openLib] = await Promise.all([
+      searchOpenAlexBooksAndTheses(normalizedQuery, perProvider, AcademicSearchService.USER_AGENT, AcademicSearchService.POLITE_MAILTO),
+      searchCrossrefBooksAndTheses(normalizedQuery, perProvider, AcademicSearchService.USER_AGENT, AcademicSearchService.POLITE_MAILTO),
+      this.searchGoogleBooks(normalizedQuery, Math.min(perProvider, 5)),
+      this.searchOpenLibrary(normalizedQuery, Math.min(perProvider, 5)),
     ]);
 
-    const combined = [...openAlex, ...crossref, ...googleBooks]
-      .filter(item => Boolean(item.title && item.id))
-      .map(item => ({ ...item, title: item.title.trim() }));
-
-    const seenIdentifiers = new Set<string>();
-    const seenFallbackKeys = new Set<string>();
-    const deduplicated = combined.filter(item => {
-      const doi = item.doi ? this.normalizeDoi(item.doi) : '';
-      const isbn = item.isbn ? this.normalizeIsbn(item.isbn) : '';
-      const identifier = doi ? `doi:${doi}` : isbn ? `isbn:${isbn}` : '';
-      const authors = item.authors.map(author => author.toLocaleLowerCase().trim()).filter(Boolean).join('|');
-      const fallbackKey = `${item.title.toLocaleLowerCase().trim()}::${item.publicationYear || 'n.d.'}::${authors}`;
-
-      if (identifier) {
-        if (seenIdentifiers.has(identifier)) return false;
-        seenIdentifiers.add(identifier);
-        return true;
-      }
-
-      if (seenFallbackKeys.has(fallbackKey)) return false;
-      seenFallbackKeys.add(fallbackKey);
-      return true;
-    });
-
-    return deduplicated.slice(0, safeLimit);
+    const ranked = mergeAndRankAcademicPapers([...oaBt, ...crBt, ...gBooks, ...openLib], normalizedQuery, safeLimit);
+    this.setCached(cacheKey, ranked);
+    return ranked;
   }
 
   /**
-   * وەرگێڕانی Abstractی پێچەوانەکراو (Inverted Index) لە OpenAlexەوە بۆ دەقی ئاسایی
+   * گەڕانی یەکگرتوو بەناو سەرجەم کەتەلۆگە جیهانییەکان بە پێشینەدان بە کتێب و تێز
    */
+  async searchAll(query: string, limit = 10): Promise<AcademicPaper[]> {
+    const normalizedQuery = this.normalizeQuery(query);
+    if (!normalizedQuery) return [];
+    const safeLimit = this.normalizeLimit(limit, 10);
+    const subLimit = Math.max(3, Math.ceil(safeLimit / 2));
+    const [openAlex, crossref, booksAndTheses] = await Promise.all([
+      this.searchOpenAlex(normalizedQuery, subLimit),
+      this.searchCrossRef(normalizedQuery, subLimit),
+      this.searchBooksAndTheses(normalizedQuery, subLimit),
+    ]);
+
+    return mergeAndRankAcademicPapers([...booksAndTheses, ...openAlex, ...crossref], normalizedQuery, safeLimit);
+  }
+
   private decodeAbstract(invertedIndex: Record<string, number[]>): string {
     const words: [string, number][] = [];
     for (const [word, positions] of Object.entries(invertedIndex)) {
       positions.forEach((pos) => words.push([word, pos]));
     }
-    return words
-      .sort((a, b) => a[1] - b[1])
-      .map((w) => w[0])
-      .join(' ');
-  }
-
-
-  private normalizeDoi(value: string): string {
-    let normalized = String(value).trim().toLocaleLowerCase();
-    normalized = normalized.replace('https://doi.org/', '');
-    normalized = normalized.replace('http://doi.org/', '');
-    normalized = normalized.replace('https://dx.doi.org/', '');
-    normalized = normalized.replace('http://dx.doi.org/', '');
-    normalized = normalized.replace(/^doi:\s*/, '');
-    return normalized;
-  }
-
-  private normalizeIsbn(value: string): string {
-    return String(value).toLocaleLowerCase().replace(/[-\s]/g, '');
+    return words.sort((a, b) => a[1] - b[1]).map((w) => w[0]).join(' ');
   }
 
   private stableId(value: string): string {
@@ -427,9 +442,6 @@ export class AcademicSearchService {
     return (hash >>> 0).toString(36);
   }
 
-  /**
-   * پشکنینی خۆکاری جێگیری، بەردەستبوون و وەڵامدانەوەی APIـە ئەکادیمییەکان
-   */
   async checkApisHealth(): Promise<{
     crossref: { status: 'healthy' | 'degraded' | 'down'; latencyMs: number; error?: string };
     openalex: { status: 'healthy' | 'degraded' | 'down'; latencyMs: number; error?: string };
@@ -442,53 +454,32 @@ export class AcademicSearchService {
       try {
         await fn();
         const latencyMs = Date.now() - start;
-        return {
-          status: latencyMs > 3500 ? 'degraded' : 'healthy',
-          latencyMs,
-        };
+        return { status: latencyMs > 3500 ? 'degraded' : 'healthy', latencyMs };
       } catch (err: any) {
-        return {
-          status: 'down',
-          latencyMs: Date.now() - start,
-          error: err?.message || 'Connection failed',
-        };
+        return { status: 'down', latencyMs: Date.now() - start, error: err?.message || 'Connection failed' };
       }
     };
-
     const healthHeaders = { 'User-Agent': AcademicSearchService.USER_AGENT };
     const mailto = encodeURIComponent(AcademicSearchService.POLITE_MAILTO);
+    const probe = async (url: string, headers?: Record<string, string>) => {
+      const res = await axios.get(url, { headers, timeout: 4500 });
+      if (res.status >= 400) throw new Error(`HTTP ${res.status}`);
+    };
     const [crossref, openalex, googlebooks] = await Promise.all([
-      checkOne(async () => {
-        const res = await axios.get(`${this.crossrefBaseUrl}?rows=1&mailto=${mailto}`, {
-          headers: healthHeaders,
-          timeout: 4500,
-        });
-        if (res.status >= 400) throw new Error(`HTTP ${res.status}`);
-      }),
-      checkOne(async () => {
-        const res = await axios.get(`${this.openAlexBaseUrl}?per-page=1&mailto=${mailto}`, {
-          headers: healthHeaders,
-          timeout: 4500,
-        });
-        if (res.status >= 400) throw new Error(`HTTP ${res.status}`);
-      }),
-      checkOne(async () => {
-        const res = await axios.get(`${this.googleBooksBaseUrl}?q=science&maxResults=1`, { timeout: 4500 });
-        if (res.status >= 400) throw new Error(`HTTP ${res.status}`);
-      }),
+      checkOne(() => probe(`${this.crossrefBaseUrl}?rows=1&mailto=${mailto}`, healthHeaders)),
+      checkOne(() => probe(`${this.openAlexBaseUrl}?per-page=1&mailto=${mailto}`, healthHeaders)),
+      checkOne(() => probe(`${this.googleBooksBaseUrl}?q=science&maxResults=1`)),
     ]);
-
-    const allHealthy = crossref.status === 'healthy' && openalex.status === 'healthy' && googlebooks.status === 'healthy';
-
     return {
       crossref,
       openalex,
       googlebooks,
       timestamp: new Date().toISOString(),
-      allHealthy,
+      allHealthy: crossref.status === 'healthy' && openalex.status === 'healthy' && googlebooks.status === 'healthy',
     };
   }
 }
 
 export const academicSearchService = new AcademicSearchService();
+
 

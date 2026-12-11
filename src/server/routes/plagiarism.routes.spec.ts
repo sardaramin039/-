@@ -43,11 +43,14 @@ beforeEach(async () => {
     (req as Request & { user?: { uid: string } }).user = { uid: 'test-user' };
     next();
   });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   generateContent = vi.fn().mockRejectedValue(new Error('provider unavailable'));
   server = await startServer();
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   if (!server) return;
   await new Promise<void>((resolve, reject) => {
     server!.close(error => error ? reject(error) : resolve());

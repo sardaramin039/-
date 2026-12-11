@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { GeminiCoreEngine } from '../../lib/gemini/CoreEngine';
 import { getGeminiClient } from '../services/gemini.service';
 import { apiConfigService } from '../services/api-config.service';
+import { DEFAULT_GEMINI_FALLBACK_MODEL } from '../../lib/gemini/gemini-model-config.helper';
 
 export function getWritingFailure(error: unknown): { status: number; code: string; message: string } {
   const err = error as { status?: number; statusCode?: number; code?: string | number; message?: string };
@@ -143,7 +144,7 @@ export function registerGeminiEvolutionMultimodalRoutes(router: Router): void {
       }
       const ai = getGeminiClient();
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_FALLBACK_MODEL,
         contents: [
           {
             role: 'user',
@@ -189,7 +190,7 @@ ${academicContext ? `پاشخانی بەشەکە: ${academicContext}` : ''}
 
       const ai = getGeminiClient();
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_FALLBACK_MODEL,
         contents: [
           {
             role: 'user',

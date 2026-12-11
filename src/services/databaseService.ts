@@ -1,23 +1,24 @@
-import { db, auth } from '../app/firebase';
-import { collection, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { ensureFirebaseLoaded, getCachedFirebaseAuth } from '../app/firebase';
 
 /**
  * Saves academic data securely into Firestore under the given collection.
  * Includes local storage fallbacks for offline resilience.
  */
 export async function saveAcademicData(collectionPath: string, data: Record<string, unknown>): Promise<void> {
-  const uid = auth.currentUser?.uid || undefined;
+  let uid = getCachedFirebaseAuth()?.currentUser?.uid || undefined;
   try {
-    const docRefId = doc(collection(db, collectionPath)).id;
-    const docRef = doc(db, collectionPath, docRefId);
+    const { auth, db, firestoreMod } = await ensureFirebaseLoaded();
+    uid = auth.currentUser?.uid || uid;
+    const docRefId = firestoreMod.doc(firestoreMod.collection(db, collectionPath)).id;
+    const docRef = firestoreMod.doc(db, collectionPath, docRefId);
 
     const payload = {
       ...data,
       ...(uid ? { userId: uid } : {}),
-      createdAt: serverTimestamp()
+      createdAt: firestoreMod.serverTimestamp()
     };
 
-    await setDoc(docRef, payload);
+    await firestoreMod.setDoc(docRef, payload);
     console.log(`سەرکەوتوو: داتا پاشەکەوتکرا لە کۆکراوەی '${collectionPath}' بە ناسنامەی ${docRefId}`);
   } catch (error) {
     console.error('هەڵە لە پاشەکەوتکردنی داتا لە داتابەیس:', error);

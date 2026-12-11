@@ -1,6 +1,6 @@
 import { Injectable, signal, computed, inject } from '@angular/core';
-import { auth, googleAuthProvider, safeOnAuthStateChanged } from '../firebase';
-import { signInWithPopup, User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
+import { ensureFirebaseLoaded, safeObserveAuthState, setFirebaseSessionHint } from '../firebase';
 import { WorkspaceOAuthHelperService } from './workspace-oauth-helper.service';
 
 export interface KeepNote {
@@ -34,7 +34,7 @@ export class GoogleKeepService {
   constructor() {
     if (typeof window !== 'undefined') {
       try {
-        safeOnAuthStateChanged(auth, (user) => {
+        safeObserveAuthState((user) => {
           this.currentUser.set(user);
           if (!user) {
             this.accessTokenSignal.set(null);
@@ -56,11 +56,13 @@ export class GoogleKeepService {
     }
 
     try {
+      const { auth, authMod, googleAuthProvider } = await ensureFirebaseLoaded();
       GoogleKeepService.KEEP_SCOPES.forEach(scope => {
         googleAuthProvider.addScope(scope);
       });
 
-      const result = await signInWithPopup(auth, googleAuthProvider);
+      const result = await authMod.signInWithPopup(auth, googleAuthProvider);
+      setFirebaseSessionHint(true);
       const credential = (result as any)._tokenResponse?.oauthAccessToken || (result as any).credential?.accessToken;
       
       let token = credential;

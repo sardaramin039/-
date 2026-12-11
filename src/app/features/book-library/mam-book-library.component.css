@@ -1,5 +1,5 @@
 :host { display:block; min-height:100vh; color:#f8fafc; font-family:Vazirmatn,"Noto Naskh Arabic",system-ui,sans-serif; }
-.preview-screen { min-height:100vh; position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; padding:8vh 2rem; overflow:hidden; background:#142821 url("https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1920&q=85") center/cover no-repeat; }
+.preview-screen { min-height:100vh; position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; padding:8vh 2rem; overflow:hidden; background:#142821 url("/hero-landscape.svg") center/cover no-repeat; }
 .preview-shade { position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg,rgba(8,15,12,.32),rgba(8,15,12,.45) 55%,rgba(8,15,12,.68)); }
 .preview-screen h1 { margin:5vh 0 1rem; text-align:center; font-size:clamp(3rem,8vw,7.5rem); font-weight:900; letter-spacing:.04em; color:#fff9dd; text-shadow:0 2px 6px #fff5,0 0 22px #ffd978,0 0 55px #ffc14c; }
 .preview-screen>p { text-align:center; font-size:clamp(1rem,2vw,1.35rem); color:#fff; text-shadow:0 2px 8px #000; }

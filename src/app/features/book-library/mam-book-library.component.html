@@ -12,16 +12,24 @@
     <h1>کتێبخانەی مام</h1>
     <p>شوێنێک بۆ بیرکردنەوە، ڕێکخستن و نووسینی کتێب و توێژینەوە</p>
     @if (settingsOpen()) {
-      <div class="modal-shade" (click)="settingsOpen.set(false)">
-        <section class="settings-modal" (click)="$event.stopPropagation()">
+      <div
+        class="modal-shade"
+        role="button"
+        tabindex="0"
+        aria-label="داخستنی پەنجەرەی ڕێکخستن"
+        (click)="settingsOpen.set(false)"
+        (keydown.enter)="settingsOpen.set(false)"
+        (keydown.space)="$event.preventDefault(); settingsOpen.set(false)"
+        (keydown.escape)="settingsOpen.set(false)">
+        <section class="settings-modal" role="dialog" aria-modal="true" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="settingsOpen.set(false)">
           <button type="button" class="close-button" (click)="settingsOpen.set(false)" aria-label="داخستن"><mat-icon>close</mat-icon></button>
           <h2>سێتینگ</h2>
           <label>کلیلەکانی Gemini API</label>
           <p class="server-key-status" [class.server-key-missing]="serverKeyStatus() === 'missing'">{{ serverKeyMessage() }}</p>
           <label>مۆدێل</label>
           <select [value]="gemini.preferredModel()" (change)="gemini.setPreferredModel(valueOf($event))">
-            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-            <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+            <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+            <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
           </select>
           <label class="theme-row"><input type="checkbox" [checked]="host().academicDarkMode()" (change)="toggleTheme($event)"> شێوازی تاریک</label>
           <button type="button" class="primary-button" (click)="settingsOpen.set(false)">تەواو</button>
@@ -172,16 +180,32 @@
     }
 
     @if (readerPart(); as activePart) {
-      <div class="modal-shade" (click)="readerPart.set(null)">
-        <section class="reader-modal" (click)="$event.stopPropagation()">
+      <div
+        class="modal-shade"
+        role="button"
+        tabindex="0"
+        aria-label="داخستنی پەنجەرەی خوێندنەوە"
+        (click)="readerPart.set(null)"
+        (keydown.enter)="readerPart.set(null)"
+        (keydown.space)="$event.preventDefault(); readerPart.set(null)"
+        (keydown.escape)="readerPart.set(null)">
+        <section class="reader-modal" role="dialog" aria-modal="true" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="readerPart.set(null)">
           <header><h2>{{ activePart.title }}</h2><button type="button" class="close-button" (click)="readerPart.set(null)"><mat-icon>close</mat-icon></button></header>
           <textarea [value]="activePart.content" (input)="updatePartContent(activePart.number, $event)" aria-label="دەقی بەش"></textarea>
         </section>
       </div>
     }
     @if (exportDialogOpen()) {
-      <div class="modal-shade" (click)="exportDialogOpen.set(false)">
-        <section class="settings-modal export-modal" (click)="$event.stopPropagation()">
+      <div
+        class="modal-shade"
+        role="button"
+        tabindex="0"
+        aria-label="داخستنی پەنجەرەی هەناردەکردن"
+        (click)="exportDialogOpen.set(false)"
+        (keydown.enter)="exportDialogOpen.set(false)"
+        (keydown.space)="$event.preventDefault(); exportDialogOpen.set(false)"
+        (keydown.escape)="exportDialogOpen.set(false)">
+        <section class="settings-modal export-modal" role="dialog" aria-modal="true" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="exportDialogOpen.set(false)">
           <button type="button" class="close-button" (click)="exportDialogOpen.set(false)"><mat-icon>close</mat-icon></button>
           <h2>هەناردەکردنی کتێب</h2>
           <button type="button" class="primary-button" (click)="saveAll('docx')"><mat-icon>description</mat-icon> Word (.docx)</button>
@@ -190,12 +214,20 @@
       </div>
     }
     @if (settingsOpen()) {
-      <div class="modal-shade" (click)="settingsOpen.set(false)">
-        <section class="settings-modal" (click)="$event.stopPropagation()">
+      <div
+        class="modal-shade"
+        role="button"
+        tabindex="0"
+        aria-label="داخستنی پەنجەرەی ڕێکخستن"
+        (click)="settingsOpen.set(false)"
+        (keydown.enter)="settingsOpen.set(false)"
+        (keydown.space)="$event.preventDefault(); settingsOpen.set(false)"
+        (keydown.escape)="settingsOpen.set(false)">
+        <section class="settings-modal" role="dialog" aria-modal="true" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="settingsOpen.set(false)">
           <button type="button" class="close-button" (click)="settingsOpen.set(false)"><mat-icon>close</mat-icon></button>
           <h2>سێتینگ</h2><label>کلیلەکانی Gemini API</label>
           <p class="server-key-status" [class.server-key-missing]="serverKeyStatus() === 'missing'">{{ serverKeyMessage() }}</p>
-          <label>مۆدێل</label><select [value]="gemini.preferredModel()" (change)="gemini.setPreferredModel(valueOf($event))"><option value="gemini-2.5-flash">gemini-2.5-flash</option><option value="gemini-2.5-pro">gemini-2.5-pro</option></select>
+          <label>مۆدێل</label><select [value]="gemini.preferredModel()" (change)="gemini.setPreferredModel(valueOf($event))"><option value="gemini-4-hydrogen">gemini-4-hydrogen</option><option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option></select>
           <label class="theme-row"><input type="checkbox" [checked]="host().academicDarkMode()" (change)="toggleTheme($event)"> شێوازی تاریک</label>
         </section>
       </div>

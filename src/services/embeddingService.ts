@@ -10,7 +10,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
         const { getGeminiClient } = await import('../server/services/gemini.service');
         const ai = getGeminiClient();
         const response = await ai.models.embedContent({
-          model: 'gemini-embedding-2-preview',
+          model: 'gemini-embedding-2',
           contents: text,
           config: { outputDimensionality: 768 }
         });

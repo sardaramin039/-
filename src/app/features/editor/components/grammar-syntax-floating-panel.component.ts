@@ -1,6 +1,5 @@
 import { Component, ChangeDetectionStrategy, input, output, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { AppNotificationsService } from '../../../core/app.notifications';
 
@@ -17,7 +16,7 @@ export interface GrammarSyntaxErrorItem {
 @Component({
   selector: 'app-grammar-syntax-floating-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule],
+  imports: [CommonModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 shadow-2xl space-y-3.5 font-sans text-right backdrop-blur-md" dir="rtl">
@@ -212,16 +211,31 @@ export class GrammarSyntaxFloatingPanelComponent {
       });
     }
 
-    // Default sample error if no error found
-    if (list.length === 0) {
+    // Rule 6: Detached compound prepositions ("بە پێی", "لە سەر", "لە گەڵ", "بە هۆی")
+    const compoundMatches = (text.match(/\b(?:بە\s+پێی|لە\s+سەر|لە\s+گەڵ|بە\s+هۆی|هەر\s+وەها)\b/g) || []).length;
+    if (compoundMatches > 0) {
       list.push({
-        id: 'err-sample-1',
+        id: 'err-compounds',
         category: 'suffix',
-        categoryLabel: 'پاشگری (دا) لە ڕستەدا',
-        originalText: 'لە بەشەکە دا',
-        suggestedFix: 'لە بەشەکەدا',
-        explanation: 'پاشگری (دا) دەبێت بە وشەی پێش خۆیەوە بلکێندرێت.',
-        occurrencesCount: 1
+        categoryLabel: 'لکاندنی وشە لێکدراوەکان',
+        originalText: 'بە پێی / لە سەر / لە گەڵ / بە هۆی',
+        suggestedFix: 'بەپێی / لەسەر / لەگەڵ / بەهۆی',
+        explanation: 'ئاوەڵناو و ئامرازە لێکدراوەکان لە ڕێزمانی سۆرانیدا پێکەوە دەنووسرێن.',
+        occurrencesCount: compoundMatches
+      });
+    }
+
+    // Rule 7: Informal dialect verb prefix "ئە-" -> standard academic "دە-"
+    const dialectVerbMatches = (text.match(/\b(?:ئەکات|ئەبێت|ئەبێ|ئەکرێت|ئەتوانێت)\b/g) || []).length;
+    if (dialectVerbMatches > 0) {
+      list.push({
+        id: 'err-dialect-verbs',
+        category: 'tone',
+        categoryLabel: 'ستانداردی کردار لە سۆرانیی پێوەر',
+        originalText: 'ئەکات / ئەبێت / ئەکرێت',
+        suggestedFix: 'دەکات / دەبێت / دەکرێت',
+        explanation: 'لە زمانی نووسینی ئەکادیمی و پێوەردا پێشگری «دە-» لە جێی «ئە-» بەکاردێت.',
+        occurrencesCount: dialectVerbMatches
       });
     }
 
@@ -244,6 +258,10 @@ export class GrammarSyntaxFloatingPanelComponent {
     } else if (err.id === 'err-tone-personal') {
       text = text.replace(/من لەم توێژینەوەدا سەلماندم/g, 'لەژێر ڕۆشنایی ئەم توێژینەوەیەدا سەلمێندرا');
       text = text.replace(/ئێمە ئەنجاممان دا/g, 'ئەنجام درا');
+    } else if (err.id === 'err-compounds') {
+      text = this.applyCompoundFixes(text);
+    } else if (err.id === 'err-dialect-verbs') {
+      text = this.applyDialectVerbFixes(text);
     }
 
     this.textUpdated.emit(text);
@@ -256,28 +274,39 @@ export class GrammarSyntaxFloatingPanelComponent {
   fixAllErrors(): void {
     let text = this.chapterContent() || '';
 
-    // Fix suffixes
     text = text.replace(/لە\s+([^\s]+)\s+دا/g, 'لە $1دا');
     text = text.replace(/لە ئەنجام دا/g, 'لە ئەنجامدا');
     text = text.replace(/لە بەشەکە دا/g, 'لە بەشەکەدا');
-
-    // Fix character standard
     text = text.replace(/ك/g, 'ک').replace(/ي/g, 'ی');
-
-    // Fix redundancy
     text = text.replace(/هەستین بە ئەنجامدانی/g, 'ئەنجامدانی');
-
-    // Fix punctuation space
     text = text.replace(/([،\,])([^\s])/g, '$1 $2').replace(/(\.)([^\s\d])/g, '$1 $2');
-
-    // Fix tone
     text = text.replace(/من لەم توێژینەوەدا سەلماندم/g, 'لەژێر ڕۆشنایی ئەم توێژینەوەیەدا سەلمێندرا');
     text = text.replace(/ئێمە ئەنجاممان دا/g, 'ئەنجام درا');
+    text = this.applyCompoundFixes(text);
+    text = this.applyDialectVerbFixes(text);
 
     this.textUpdated.emit(text);
     this.toast.showSuccess(
       'تەواوی هەڵەکان ڕاستکرانەوە',
       'تەواوی هەڵە ڕێزمانی و ڕستەسازییەکان بە یەک کلیک چاکسازییان بۆ کرا.'
     );
+  }
+
+  private applyCompoundFixes(text: string): string {
+    return text
+      .replace(/بە\s+پێی/g, 'بەپێی')
+      .replace(/لە\s+سەر/g, 'لەسەر')
+      .replace(/لە\s+گەڵ/g, 'لەگەڵ')
+      .replace(/بە\s+هۆی/g, 'بەهۆی')
+      .replace(/هەر\s+وەها/g, 'هەروەها');
+  }
+
+  private applyDialectVerbFixes(text: string): string {
+    return text
+      .replace(/\bئەکات\b/g, 'دەکات')
+      .replace(/\bئەبێت\b/g, 'دەبێت')
+      .replace(/\bئەبێ\b/g, 'دەبێت')
+      .replace(/\bئەکرێت\b/g, 'دەکرێت')
+      .replace(/\bئەتوانێت\b/g, 'دەتوانێت');
   }
 }

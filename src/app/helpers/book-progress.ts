@@ -43,7 +43,7 @@ export function calculateBookProgressSummary(
   let overTargetSectionsCount = 0;
   let totalVerifiedCitations = 0;
 
-  const fallbackTotalTargetWords = (targetPagesInput || 10) * 350;
+  const fallbackTotalTargetWords = (targetPagesInput || 10) * 300;
 
   for (const c of chapters) {
     const words = c.wordCount || (c.content ? c.content.trim().split(/\s+/).filter(Boolean).length : 0);
@@ -80,11 +80,11 @@ export function calculateBookProgressSummary(
   const citationTarget = Math.max(1, totalChapters * 2);
   const citationWeight = Math.min(20, (totalVerifiedCitations / citationTarget) * 20);
   const bookProgressPct = totalCurrentWords > 0 ? Math.min(100, Math.round(wordWeight + citationWeight)) : 0;
-  const totalTargetPages = Number((totalTargetWords / 350).toFixed(1));
-  const totalCurrentPages = Number((totalCurrentWords / 350).toFixed(1));
+  const totalTargetPages = Number((totalTargetWords / 300).toFixed(1));
+  const totalCurrentPages = Number((totalCurrentWords / 300).toFixed(1));
   
   const remainingWords = Math.max(0, totalTargetWords - totalCurrentWords);
-  const remainingPages = Number((remainingWords / 350).toFixed(1));
+  const remainingPages = Number((remainingWords / 300).toFixed(1));
 
   // Writing rate: ~250 words per hour for academic writing
   const totalRemainingMinutes = Math.ceil((remainingWords / 250) * 60);

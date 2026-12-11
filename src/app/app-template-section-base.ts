@@ -1,17 +1,16 @@
 import { Directive, Input } from '@angular/core';
-import type { AppComponent } from './app';
 import { AppControllerActions } from './app-controller-actions';
 
 @Directive()
 export abstract class AppTemplateSectionBase extends AppControllerActions {
-  private _host!: AppComponent;
+  private _host!: AppControllerActions;
 
   @Input({ required: true })
-  get host(): AppComponent {
+  get host(): AppControllerActions {
     return this._host;
   }
 
-  set host(value: AppComponent) {
+  set host(value: AppControllerActions) {
     this._host = value;
   }
 
@@ -40,6 +39,8 @@ export abstract class AppTemplateSectionBase extends AppControllerActions {
   override exportWordOrPdf() { if (this.host) this.host.exportWordOrPdf(); else super.exportWordOrPdf(); }
   override backupProject(): void { if (this.host) this.host.backupProject(); else super.backupProject(); }
   override onBackupFileSelected(event: Event): Promise<void> { return this.host ? this.host.onBackupFileSelected(event) : super.onBackupFileSelected(event); }
+  override reviewAllChapterStructure(): Promise<void> { return this.host ? this.host.reviewAllChapterStructure() : super.reviewAllChapterStructure(); }
+  override humanizeAllChapters(): Promise<void> { return this.host ? this.host.humanizeAllChapters() : super.humanizeAllChapters(); }
   openReadingMode(): void { if (this.host) this.host.isReadingModeOpen.set(true); else this.isReadingModeOpen.set(true); }
   closeReadingMode(): void { if (this.host) this.host.isReadingModeOpen.set(false); else this.isReadingModeOpen.set(false); }
 

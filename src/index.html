@@ -21,6 +21,16 @@
     body { font-family: "Vazirmatn", "Noto Naskh Arabic", sans-serif; margin: 0; direction: rtl; }
     .mam-title-font { font-family: "Noto Naskh Arabic", "Vazirmatn", serif; }
   </style>
+  <script>
+    if ('caches' in window) {
+      caches.delete('mam-library-shell-v1').then(function (deleted) {
+        if (deleted && !sessionStorage.getItem('mam_sw_v2_reloaded')) {
+          sessionStorage.setItem('mam_sw_v2_reloaded', '1');
+          location.reload();
+        }
+      }).catch(function () {});
+    }
+  </script>
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased">
   <app-root></app-root>

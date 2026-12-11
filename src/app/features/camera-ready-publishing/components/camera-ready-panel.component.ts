@@ -90,10 +90,10 @@ export class AppCameraReadyPublishingPanelComponent implements OnInit {
       const chaps = this.host().chapters?.() || [];
       const title = this.meta().titleKurdish || this.host().manuscriptTitle?.() || 'توێژینەوەی ئەکادیمی';
 
-      const payload = {
+      const payload: Parameters<CameraReadyService['runDefenseRehearsal']>[1] = {
         topic: title,
         title,
-        chapters: chaps.map((c: any, idx: number) => ({
+        chapters: chaps.map((c: { id?: string; title?: string; content?: string }, idx: number): { id: string; title: string; order: number; content: string; citationIds: string[] } => ({
           id: c.id || `ch_${idx + 1}`,
           title: c.title || `بەشی ${idx + 1}`,
           order: idx + 1,

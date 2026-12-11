@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KurdishAcademicLanguageService } from './kurdish-academic-language.service';
 
 function mockClient(payload: unknown) {
@@ -10,6 +10,14 @@ function mockClient(payload: unknown) {
 }
 
 describe('Kurdish language analysis safety', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('returns degraded without an invented score when client initialization fails', async () => {
     const result = await new KurdishAcademicLanguageService().analyzeAndRefineLanguage(
       'دەقی تاقیکردنەوە',

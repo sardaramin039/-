@@ -129,7 +129,7 @@ export class AppDashboardStateService {
   });
 
   pageRangeWords = computed(() => {
-    return { minWords: 2800, targetWords: 3500, maxWords: 4200 };
+    return { minWords: 2400, targetWords: 3000, maxWords: 3600 };
   });
 
   chapterCrossData = computed(() => {
@@ -158,7 +158,7 @@ export class AppDashboardStateService {
   dashboardManuscriptSummary = computed(() => {
     const list = this.editorService.chapters();
     const targetPages = 10;
-    const goalWords = targetPages * 350;
+    const goalWords = targetPages * 300;
 
     let totalWords = 0;
     let completedChapters = 0;
@@ -178,7 +178,7 @@ export class AppDashboardStateService {
     }
 
     const completionPercentage = goalWords > 0 ? Math.min(100, Math.round((totalWords / goalWords) * 100)) : 0;
-    const estimatedPages = Math.round(totalWords / 350);
+    const estimatedPages = Math.round(totalWords / 300);
 
     let progressStatus = 'ڕەشنووسی سەرەتایی';
     if (completionPercentage >= 100) {
@@ -203,9 +203,9 @@ export class AppDashboardStateService {
 
   autoBreakdownAnalysis = computed(() => {
     return {
-      words: 3500,
-      minWords: 3150,
-      maxWords: 3850,
+      words: 3000,
+      minWords: 2700,
+      maxWords: 3300,
       minParagraphs: 20,
       maxParagraphs: 30,
       minCitations: 15,

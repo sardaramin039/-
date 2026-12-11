@@ -1,6 +1,10 @@
 import { GoogleGenAI } from '@google/genai';
 import { claimEvidenceGraphService } from './claim-evidence-graph.service';
 import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
+import {
   isCitationEligibleEvidence,
   type EvidenceProvenance,
   type EvidenceType
@@ -214,12 +218,12 @@ ${JSON.stringify(preparedContextChunks, null, 2)}
     try {
       const ai = getGeminiClient();
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           responseMimeType: 'application/json',
           temperature: 0.1
-        }
+        })
       });
 
       const parsed = JSON.parse(response.text || '{}');

@@ -1,4 +1,7 @@
 import { getDomainSpecificDirectives } from "./SupremeAcademicEncyclopedia111";
+import { normalizeKurdishAcademicProse } from "./kurdish-orthography.helper";
+
+export { normalizeKurdishAcademicProse };
 
 export type AcademicLevel = "school" | "bachelor" | "master" | "phd";
 
@@ -250,23 +253,7 @@ export function detectAcademicDomain(title: string, explicitDiscipline?: string)
   return DOMAIN_PROFILES.general_academic;
 }
 
-// فلتەری پاکسازی و ستانداردکردنی ڕێنووسی یەکگرتووی کوردی
-export function normalizeKurdishAcademicProse(rawText: string): string {
-  if (!rawText) return "";
-  return rawText
-    .replace(/ك/g, "ک")
-    .replace(/ي/g, "ی")
-    .replace(/ى/g, "ی")
-    .replace(/ة/g, "ە")
-    .replace(/ه\u200c/g, "ە")
-    .replace(/ھ/g, "ه")
-    .replace(/“([^”\n]+)”/g, "«$1»")
-    .replace(/"([^"\n]+)"/g, "«$1»")
-    .replace(/(\S)\s+([،؛؟!.])/g, "$1$2")
-    .replace(/([،؛؟!])(?=[^\s\d"»)\n])/g, "$1 ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
+// فلتەری پاکسازی و ستانداردکردنی ڕێنووسی یەکگرتووی کوردی لە kurdish-orthography.helper.ts سەرچاوە دەگرێت.
 
 export const LEVEL_PROFILES: Record<AcademicLevel, LevelCalibrationProfile> = {
   school: {

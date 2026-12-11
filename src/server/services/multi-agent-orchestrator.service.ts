@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { DEFAULT_GEMINI_PRIMARY_MODEL } from '../../lib/gemini/gemini-model-config.helper';
 import { claimEvidenceGraphService } from './claim-evidence-graph.service';
 import { sourceVerificationService } from './source-verification.service';
 import { evidenceGroundingService } from './evidence-grounding.service';
@@ -446,7 +447,7 @@ export class MultiAgentOrchestratorService {
 
     observabilityService.logEvent({
       endpoint: '/api/platform/multi-agent-orchestrate',
-      modelUsed: 'gemini-2.5-flash',
+      modelUsed: DEFAULT_GEMINI_PRIMARY_MODEL,
       latencyMs: Date.now() - startTime,
       tokensPrompt: null,
       tokensCompletion: null,

@@ -266,11 +266,11 @@ export class WordExportService {
 
     // Reports: Source Verification and Word Count Compliance
     if (options?.verifiedSourcesReport) {
-      const vReports = ExportReportBuilder.buildDocxVerificationReport(options.verifiedSourcesReport);
+      const vReports = await ExportReportBuilder.buildDocxVerificationReport(options.verifiedSourcesReport);
       mainBodyChildren.push(...vReports);
     }
     if (options?.wordCountAuditReport) {
-      const wcReports = ExportReportBuilder.buildDocxWordCountReport(options.wordCountAuditReport);
+      const wcReports = await ExportReportBuilder.buildDocxWordCountReport(options.wordCountAuditReport);
       mainBodyChildren.push(...wcReports);
     }
 

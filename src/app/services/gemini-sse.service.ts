@@ -37,7 +37,7 @@ export class GeminiSseStreamService {
         body: JSON.stringify({
           prompt: options.prompt,
           systemInstruction: options.systemInstruction || '',
-          model: options.model || 'gemini-2.5-flash'
+          model: options.model || 'gemini-4-hydrogen'
         })
       });
 

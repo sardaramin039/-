@@ -34,7 +34,7 @@ import { WorkspaceOAuthHelperService } from '../../services/workspace-oauth-help
         @if (keepService.isAuthenticated()) {
           <div class="flex items-center gap-3">
             <div class="flex items-center gap-2 bg-slate-800/80 border border-slate-700/60 px-3 py-1.5 rounded-xl">
-              <img [src]="keepService.currentUser()?.photoURL || 'https://picsum.photos/seed/user/100/100'" 
+              <img [src]="keepService.currentUser()?.photoURL || '/user-avatar-default.svg'" 
                    alt="User" 
                    class="w-6 h-6 rounded-full border border-slate-600"
                    referrerpolicy="no-referrer" />

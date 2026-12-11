@@ -3,6 +3,10 @@ import { requireAuth } from '../../middleware/auth';
 import { GoogleGenAI } from '@google/genai';
 import { textSimilarityService } from '../services/text-similarity.service';
 import { robustParseJson } from '../utils/json-repair';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export function createPlagiarismRouter(getGeminiClient: () => GoogleGenAI): Router {
   const router = Router();
@@ -52,12 +56,12 @@ ${trimmed.slice(0, 12000)}
 }`;
 
         const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
+          model: DEFAULT_GEMINI_PRIMARY_MODEL,
           contents: prompt,
-          config: {
+          config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
             responseMimeType: 'application/json',
             temperature: 0.2
-          }
+          })
         });
 
         const parsed = robustParseJson<{

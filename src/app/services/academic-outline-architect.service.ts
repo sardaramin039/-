@@ -1,4 +1,10 @@
 import { Injectable } from '@angular/core';
+import { selectDisciplineTemplates } from './academic-discipline-templates';
+import {
+  PROPOSAL_WRITING_TYPE,
+  buildThesisProposalAiPrompt,
+  buildThesisProposalParts,
+} from './thesis-proposal.helper';
 
 export interface AcademicOutlinePart {
   id: number;
@@ -30,53 +36,10 @@ export interface OutlineBuildOptions {
   customOutlineText: string;
 }
 
-interface ChapterBlueTemplate {
-  title: string;
-  axisTitle: string;
-  subBranches: string[];
-  objective: string;
-}
-
 const KURDISH_ORDINALS = [
   'یەکەم', 'دووەم', 'سێیەم', 'چوارەم', 'پێنجەم',
   'شەشەم', 'حەوتەم', 'هەشتەم', 'نۆیەم', 'دەیەم',
   'یازدەیەم', 'دوازدەیەم'
-];
-
-const DISCIPLINE_CORE_TEMPLATES: Record<string, ChapterBlueTemplate[]> = {
-  'ئەدەب': [
-    { title: 'پاشخانی تیۆری و چەمکناسیی ئەدەبی', axisTitle: 'ڕەگوریشەی چەمک و قوتابخانە ڕەخنەییەکان', subBranches: ['پێناسەی زمانەوانی و زاراوەیی', 'قوتابخانە و تیۆرە ڕەخنەییە هاوچەرخەکان', 'پێشینەی توێژینەوە ئەدەبییەکان و کەلێنی مەعریفی'], objective: 'بونیادنانی چوارچێوەی چەمکی و ڕەخنەیی' },
-    { title: 'پێکهاتەی دەق، گێڕانەوە و تەکنیکە هونەرییەکان', axisTitle: 'شیکردنەوەی بونیادی و گۆشەنیگای دەق', subBranches: ['کەسایەتی، کات و شوێن لە بونیادی دەقدا', 'زمانی شاعیرانە و هێما و خوازە', 'ڕیتم، تۆن و ستراتیژیی گوتاری دەق'], objective: 'شیکردنەوەی بونیادی و شێوازناسیی دەقە نموونەییەکان' },
-    { title: 'ڕەهەندە کۆمەڵایەتی، فیکری و کولتوورییەکان', axisTitle: 'پەیوەندیی دەق بە ژینگەی مێژوویی و هزرییەوە', subBranches: ['ڕەنگدانەوەی شوناس و کێشە مرۆییەکان', 'دەسەڵات، گوتار و نوێنەرایەتیی ئەویتر', 'بەراوردکاری لەگەڵ ئەدەبی ناوچەیی و جیهانی'], objective: 'دەرخستنی مانا قووڵە کولتووری و فیکرییەکان' }
-  ],
-  'زمانەوانی': [
-    { title: 'بنەما تیۆرییەکانی زمانەوانی و زاراوەسازی', axisTitle: 'چوارچێوەی تیۆریی مۆرفۆ-سینتاکس و واتاسازی', subBranches: ['پێناسە و پۆلێنکردنی دیاردە زمانەوانییەکان', 'تیۆرە نوێیەکانی زمانەوانیی کارەکی و بونیادگەری', 'هەڵسەنگاندنی توێژینەوەکانی پێشوو'], objective: 'چەسپاندنی بنەما تیۆری و زاراوەییەکان' },
-    { title: 'شیکاریی پێکهاتەیی (دەنگسازی، وشەسازی و ڕستەسازی)', axisTitle: 'تاقیکردنەوەی یاسا ڕێزمانییەکان لەسەر نموونەی ڕەسەن', subBranches: ['تایبەتمەندییە فۆنۆلۆژی و مۆرفۆلۆژییەکان', 'پێکهاتەی ڕستەیی و ڕۆڵە ئەرکییەکان', 'پەیوەندیی واتا و پراگماتیک لە دەقدا'], objective: 'شیکاریی وردی کۆرپۆسی زمانی کوردی' },
-    { title: 'بەراوردکاریی شێوەزارەکان و کاردانەوەی کارەکی', axisTitle: 'ئەنجامە بەراوردکارییەکان و ستانداردسازی', subBranches: ['جیاوازیی بەکارهێنان لە شێوەزار و گوتارەکاندا', 'ئاستەنگەکانی ستانداردسازی و فێرکردن', 'پێوەرە پێشنیارکراوەکان بۆ سیاسەتی زمان'], objective: 'پێشکەشکردنی دەرەنجامی کارەکی و زمانەوانی' }
-  ],
-  'مێژوو': [
-    { title: 'چوارچێوەی مێژوویی، جوگرافی و ڕەوشە گشتییەکان', axisTitle: 'پاشخانی سیاسی و کۆمەڵایەتیی سەردەمەکە', subBranches: ['هەلومەرجی سیاسی و کارگێڕی', 'باری ئابووری و پێکهاتەی کۆمەڵایەتی', 'ڕەخنەی سەرچاوە مێژوویی و بەڵگەنامەییەکان'], objective: 'کێشانی نەخشەی گشتیی سەردەمەکە' },
-    { title: 'قۆناغە سەرەکییەکان و وەرچەرخانە مێژووییەکان', axisTitle: 'شیکردنەوەی ڕووداوە یەکلاکەرەوەکان و هۆکارەکان', subBranches: ['قۆناغی سەرهەڵدان و فاکتەرە ناوخۆییەکان', 'کارلێکی هێزە هەرێمی و نێودەوڵەتییەکان', 'دۆکیومێنتە سەرەتاییەکان و بەراوردی گێڕانەوەکان'], objective: 'شیکاریی هۆکار و دەرەنجامی ڕووداوەکان' },
-    { title: 'لێکەوتە درێژخایەنەکان و کاریگەری لەسەر هاوچەرخ', axisTitle: 'هەڵسەنگاندنی میراتی مێژوویی و گۆڕانکارییەکان', subBranches: ['کاردانەوەی سیاسی و دامەزراوەیی', 'گۆڕانی هۆشیاری و ناسنامەی کۆمەڵگە', 'پوختەی وانە مێژووییەکان'], objective: 'بەستنەوەی مێژوو بە ڕەهەندی شیکاریی نوێوە' }
-  ],
-  'یاسا': [
-    { title: 'چوارچێوەی چەمکی و ڕەگوریشەی یاسایی', axisTitle: 'پێناسەی یاسایی و پۆلێنکردنی دەقەکان', subBranches: ['چەمک و تایبەتمەندییە یاساییەکان', 'جیاکردنەوە لە چەمکە هاوسێ و لێکچووەکان', 'پەرەسەندنی یاسادانان و پێشینەی دادوەری'], objective: 'بناغەدانانی یاسایی و فیقهیی بابەتەکە' },
-    { title: 'ڕێکخستنی دەستووری و یاسایی لە سیستەمی نیشتمانی و بەراوردکاریدا', axisTitle: 'شیکردنەوەی ماددە یاساییەکان و بڕیارە دادوەرییەکان', subBranches: ['مەرجە بابەتی و شکڵییەکان لە یاسادا', 'بەراورد لەگەڵ یاسادانانی نێودەوڵەتی و پەیماننامەکان', 'بۆشاییە یاساییەکان و گرفتەکانی جێبەجێکردن'], objective: 'شیکردنەوەی وردی دەقە یاساییەکان' },
-    { title: 'بەرپرسیارێتی، سزا و میکانیزمی چاکسازیی یاسایی', axisTitle: 'پاراستنی مافەکان و پێشنیاری هەموارکردن', subBranches: ['بەرپرسیارێتیی مەدەنی و سزایی و کارگێڕی', 'ڕۆڵی دادگاکان و دامەزراوە چاودێرییەکان', 'پڕۆژەی هەموارکردن و ڕاسپاردە یاساییەکان'], objective: 'دۆزینەوەی چارەسەری یاساییی پراکتیکی' }
-  ],
-  'پزیشکی': [
-    { title: 'بنەما بایۆلۆژی، پاتۆفیزیۆلۆژی و پێداچوونەوەی ئەدەبیاتی کلینیکی', axisTitle: 'میکانیزمی نەخۆشی و بەڵگە کلینیکییە نوێیەکان', subBranches: ['پێناسەی پزیشکی، پۆلێن و پەتاناسی (Epidemiology)', 'میکانیزمە فیزیۆلۆژی و هۆکارە مەترسیدارەکان', 'پوختەی توێژینەوە کلینیکییە نێودەوڵەتییەکان'], objective: 'پێشکەشکردنی بنەمای زانستیی سەلمێنراو' },
-    { title: 'میتۆدۆلۆژیا، دیزاینی توێژینەوە و کۆکردنەوەی داتای کلینیکی', axisTitle: 'پڕۆتۆکۆڵی پشکنین، نموونە و پێوەرە ئامارییەکان', subBranches: ['دیزاینی توێژینەوە و پێوەرەکانی هەڵبژاردنی نموونە', 'ئامرازەکانی دەستنیشانکردن و ئێتیکی پزیشکی', 'ڕێگاکانی شیکردنەوەی ئاماری و کۆنتڕۆڵی گۆڕاوەکان'], objective: 'چەسپاندنی ڕەوایی و وردیی میتۆدی' },
-    { title: 'خستنەڕووی ئەنجامەکان، گفتوگۆی کلینیکی و ڕێنمایی چارەسەر', axisTitle: 'لێکدانەوەی داتا و بەراورد لەگەڵ ڕێبەرە جیهانییەکان', subBranches: ['شیکاریی داتا کلینیکی و تاقیگەییەکان', 'بەراوردکردنی ئەنجامەکان لەگەڵ ئەدەبیاتی پزیشکی', 'سنووردارێتییەکان و ڕاسپاردەی کلینیکی'], objective: 'بەرهەمهێنانی بەڵگەی کلینیکیی سوودبەخش' }
-  ]
-};
-
-const GENERAL_ACADEMIC_TEMPLATES: ChapterBlueTemplate[] = [
-  { title: 'بنەما تیۆری و چەمکناسییەکانی بابەت', axisTitle: 'پێناسە زانستییەکان و چوارچێوەی هزری', subBranches: ['پێناسەی زمانەوانی و زاراوەییی چەمکە سەرەکییەکان', 'گەشەسەندنی مێژوویی و ڕەوتە تیۆرییەکان', 'مۆدێل و تیۆرە ڕاڤەکارە هاوچەرخەکان'], objective: 'چەسپاندنی بناغەی تیۆری و چەمکی' },
-  { title: 'پێداچوونەوەی ڕەخنەییی ئەدەبیاتی پێشوو و کەلێنی مەعریفی', axisTitle: 'هەڵسەنگاندنی توێژینەوە ناوخۆیی و جیهانییەکان', subBranches: ['توێژینەوە کوردی و ناوچەییە پەیوەندیدارەکان', 'ئەدەبیاتی ئەکادیمیی نێودەوڵەتی', 'دەستنیشانکردنی کەلێنی مەعریفی و خاڵی جیاوازیی ئەم لێکۆڵینەوەیە'], objective: 'سەلماندنی پێویستیی زانستیی توێژینەوەکە' },
-  { title: 'شیکاریی پێکهاتەیی، هۆکارەکان و کارلێکە سەرەکییەکان', axisTitle: 'تافیکردنەوەی ڕەهەند و گۆڕاوە بنەڕەتییەکان', subBranches: ['فاکتەرە ناوخۆیی و بونیادییەکان', 'کاردانەوە دەرەکی و ژینگەییەکان', 'پەیوەندیی هۆکار و دەرەنجام بە بەڵگەی زانستی'], objective: 'شیکردنەوەی قووڵی میکانیزم و کارلێکەکان' },
-  { title: 'لایەنی پراکتیکی، نموونەی بەراوردکاری و شیکاریی داتا', axisTitle: 'جێبەجێکردنی مەیدانی یان تاوتوێی کەیسی ڕاستەقینە', subBranches: ['وەسفی نموونە، ئامراز و پێوەرەکانی هەڵسەنگاندن', 'خستنەڕوو و ڕاڤەکردنی بەڵگە و داتاکان', 'بەراوردکاریی ئەزموونە سەرکەوتووەکان'], objective: 'سەلماندنی گریمانەکان بە بەڵگەی کرداری' },
-  { title: 'هەڵسەنگاندنی ڕەخنەیی، ئاستەنگەکان و سیناریۆکانی داهاتوو', axisTitle: 'چارەسەرە ستراتیژییەکان و ئاسۆی گەشەپێدان', subBranches: ['دەستنیشانکردنی کێشە و بەربەستە سەرەکییەکان', 'پێشکەشکردنی مۆدێلی چارەسەری زانستی', 'پێشبینییەکان و ئاراستەکانی توێژینەوەی داهاتوو'], objective: 'گەیشتن بە چارەسەر و دیدگای داهاتوو' }
 ];
 
 @Injectable({ providedIn: 'root' })
@@ -117,23 +80,37 @@ export class AcademicOutlineArchitectService {
       });
     }
 
-    const coreTemplates = this.pickDisciplineTemplates(opts.subject);
+    if (opts.writingType === PROPOSAL_WRITING_TYPE) {
+      return buildThesisProposalParts({
+        projectTitle: opts.projectTitle,
+        subject: opts.subject,
+        academicLevel: opts.academicLevel,
+        researchMethod: opts.researchMethod,
+        totalPages: opts.totalPages,
+      });
+    }
+
+    const coreTemplates = selectDisciplineTemplates(opts.subject);
+    const methods = this.parseSelectedMethods(opts.researchMethod);
+    const methodsLabel = methods.join(' + ');
+    const topicFocus = this.extractTopicFocus(opts.projectTitle);
     const parts: AcademicOutlinePart[] = [];
 
     for (let i = 0; i < count; i++) {
       const ord = KURDISH_ORDINALS[i] || String(i + 1);
       if (i === 0) {
+        const methodBranches = [
+          `کێشەی توێژینەوە، گرنگی و هۆکاری هەڵبژاردنی بابەتی (${topicFocus})`,
+          'ئامانجەکان، پرسیارە زانستییەکان و گریمانە سەرەکییەکان',
+          `چوارچێوەی میتۆدۆلۆژیا (${methodsLabel}) و سنووری بابەتی و کاتیی لێکۆڵینەوە`
+        ];
         parts.push({
           id: 1,
           chapterLabel: 'بەشی یەکەم',
           title: 'بەشی یەکەم: دەروازەی گشتی و چوارچێوەی میتۆدیی توێژینەوە',
-          axisTitle: `میتۆدۆلۆژیا (${opts.researchMethod || 'میتۆدی شیکاری'}) و پرسیارە سەرەکییەکان`,
-          subBranches: [
-            'کێشەی توێژینەوە، گرنگی و هۆکاری هەڵبژاردنی بابەت',
-            'ئامانجەکان، پرسیارە زانستییەکان و گریمانە سەرەکییەکان',
-            'میتۆدۆلۆژیا، سنووری بابەتی و پەیکەربەندیی لێکۆڵینەوە'
-          ],
-          chapterObjective: 'دیاریکردنی نەخشەڕێگای زانستی، میتۆد و پرسیارە بنەڕەتییەکان بێ دووبارەکردنەوەی ناونیشان.',
+          axisTitle: `نەخشەی میتۆدی (${methodsLabel}) و داڕشتنی پرسیارە بنەڕەتییەکان`,
+          subBranches: methodBranches,
+          chapterObjective: `دیاریکردنی کێشە، ئامانج، پرسیارەکان و پاساوی زانستیی تێکەڵکردنی ڕێبازەکانی (${methodsLabel}) بێ دووبارەکردنەوەی ناونیشانی سەرەکی.`,
           targetPages: pagesPerPart,
           targetWords: pagesPerPart * 300,
           content: '',
@@ -150,11 +127,11 @@ export class AcademicOutlineArchitectService {
           title: `بەشی ${ord}: ئەنجامگیریی زانستی، ڕاسپاردەکان و لیستی سەرچاوەکان`,
           axisTitle: 'کۆبەندی دۆزینەوە سەلمێنراوەکان و پێشنیارە کارەکییەکان',
           subBranches: [
-            'پوختەی دۆزینەوە زانستییەکان و وەڵامی پرسیارەکانی توێژینەوە',
-            'ڕاسپاردە و پێشنیارە کردارییەکان بۆ ناوەندە پەیوەندیدارەکان',
+            'پوختەی دۆزینەوە زانستییەکان و وەڵامدانەوەی پرسیار و گریمانەکان',
+            'ڕاسپاردە و پێشنیارە کردارییەکان بۆ ناوەند و توێژینەوەکانی داهاتوو',
             'لیستی یەکگرتووی سەرچاوەکان و ژێدەرە باوەڕپێکراوەکان'
           ],
-          chapterObjective: 'کۆکردنەوەی ئەنجامە بەڵگەمەندەکان، ڕاسپاردە و لیستی تەواوی سەرچاوەکان.',
+          chapterObjective: 'کۆکردنەوەی ئەنجامە بەڵگەمەندەکان بە گرێدراوی لەگەڵ تەواوی بەشەکانی پێشوو.',
           targetPages: pagesPerPart,
           targetWords: pagesPerPart * 300,
           content: '',
@@ -168,13 +145,14 @@ export class AcademicOutlineArchitectService {
         const tpl = coreTemplates[(i - 1) % coreTemplates.length];
         const cycleSuffix = Math.floor((i - 1) / coreTemplates.length);
         const titleBody = cycleSuffix === 0 ? tpl.title : `${tpl.title} (ڕەهەندی تەواوکاری ${cycleSuffix + 1})`;
+        const tailoredBranches = this.tailorBranchesToMethods([...tpl.subBranches], methods, i, count);
         parts.push({
           id: i + 1,
           chapterLabel: `بەشی ${ord}`,
           title: `بەشی ${ord}: ${titleBody}`,
           axisTitle: tpl.axisTitle,
-          subBranches: [...tpl.subBranches],
-          chapterObjective: tpl.objective,
+          subBranches: tailoredBranches,
+          chapterObjective: `${tpl.objective} لە چوارچێوەی (${methodsLabel}).`,
           targetPages: pagesPerPart,
           targetWords: pagesPerPart * 300,
           content: '',
@@ -198,18 +176,63 @@ export class AcademicOutlineArchitectService {
     researchMethod: string;
     count: number;
   }): string {
+    if (opts.writingType === PROPOSAL_WRITING_TYPE) {
+      return buildThesisProposalAiPrompt(opts);
+    }
+    const methods = this.parseSelectedMethods(opts.researchMethod);
     return [
       'تۆ پڕۆفیسۆری باڵای ڕێبازەکانی لێکۆڵینەوەی زانستیت بە زمانی کوردی (سۆرانیی پێوەر).',
-      `ئەرک: پێڕستێکی ئەکادیمیی زنجیرەیی و ڕەسەن بۆ ئەم کارە زانستییە دابڕێژە لە ڕێک (${opts.count}) بەشدا.`,
+      `ئەرک: باشترین پێڕستی ئەکادیمیی زنجیرەیی و ورد بۆ ئەم کارە زانستییە دابڕێژە لە ڕێک (${opts.count}) بەشدا بە شێوەیەک ١٠٠٪ پەیوەندیی ڕاستەوخۆی بە ناوەڕۆکی لێکۆڵینەوەکەوە هەبێت.`,
       `ناونیشانی سەرەکی: «${opts.projectTitle}»`,
-      `بوار: ${opts.subject} | جۆر: ${opts.writingType} | ئاست: ${opts.academicLevel} | میتۆد: ${opts.researchMethod}`,
+      `بوار: ${opts.subject} | جۆر: ${opts.writingType} | ئاست: ${opts.academicLevel}`,
+      `ڕێبازە هەڵبژێردراوەکانی لێکۆڵینەوە (${methods.length} ڕێباز): ${methods.join(' + ')}`,
       'یاسا پۆڵایینەکان (بە توندی پابەندبە):',
-      '١. قەدەغەکردنی ڕەهای دووبارەکردنەوەی ناونیشانی سەرەکی: هەرگیز ناونیشانی سەرەکی وەک خۆی لە هەموو بەش و تەوەر و لقەکاندا دووبارە مەکەرەوە! هەر بەشێک دەبێت تەوەرێکی سەربەخۆ، ورد و تایبەتمەند بە بابەتەکە هەڵبگرێت.',
-      '٢. پلەبەندیی زانستی: لە دەروازەی میتۆدی -> بنەما تیۆرییەکان -> شیکردنەوەی قووڵی بابەتەکە -> لایەنی پراکتیکی/بەراوردکاری -> ئەنجام و ڕاسپاردە و لیستی سەرچاوەکان.',
-      '٣. هەر بەشێک دەبێت ناونیشانی تایبەتی خۆی (title)، تەوەری سەرەکی (axisTitle)، و ٣ لقی جیاواز و دیاریکراوی (subBranches) هەبێت.',
-      '٤. تەنها و تەنها JSONـی دروست بگەڕێنەرەوە بەبێ هیچ دەقی زیادە:',
+      '١. پەیوەندیی تەواو بە ناوەڕۆکەوە (100% Content-Aligned TOC): هەموو ناونیشانی بەش، تەوەر و لقێک دەبێت ڕاستەوخۆ خزمەتی پرسیارە سەرەکییەکانی ناونیشانەکە بکات و لە هیچ شوێنێکدا بابەتی لاوەکی، پچڕاو یان دووبارە نەبێت.',
+      '٢. قەدەغەکردنی دووبارەکردنەوەی دەقاودەقی ناونیشانی سەرەکی: هەرگیز ناونیشانی سەرەکی وەک خۆی لە هەموو بەش و لقەکاندا دووبارە مەکەرەوە؛ هەر بەشێک تەوەرێکی تایبەتمەند و پلەبەندکراوی خۆی هەڵدەگرێت.',
+      '٣. ڕەنگدانەوەی هەموو ڕێبازە هەڵبژێردراوەکان: بەشە تیۆری، شیکاری، مێژوویی، بەراوردکاری یان مەیدانییەکان بەپێی ڕێبازە دیاریکراوەکان دابەش بکە.',
+      '٤. هەرگیز وشە قاڵبکراوەکانی (تێز، دژەتێز، سێنتێز، سەنتێز) لە ناونیشانی هیچ بەش و لقێکدا مەنووسە.',
+      '٥. هەر بەشێک دەبێت ناونیشانی تایبەتی خۆی (title)، تەوەری سەرەکی (axisTitle)، و ٣ تا ٤ لقی ورد و ژمارەدار (subBranches) و ئامانجی ناوەڕۆکیی دیاریکراو (chapterObjective) هەبێت.',
+      '٦. تەنها و تەنها JSONـی دروست بگەڕێنەرەوە بەبێ هیچ دەقی زیادە:',
       '{"parts":[{"id":1,"title":"بەشی یەکەم: ...","axisTitle":"...","subBranches":["١.١ ...","١.٢ ...","١.٣ ..."],"chapterObjective":"..."}]}'
     ].join('\n');
+  }
+
+  buildManuscriptTocContext(
+    allParts: Array<{ id: number; title: string; axisTitle?: string; subBranches?: string[] }>,
+    currentPartId: number
+  ): string {
+    if (!allParts || allParts.length === 0) return '';
+    const lines = allParts.map((p) => {
+      const marker = p.id === currentPartId ? ' ◀ [بەشی ئێستا]' : '';
+      const branches = (p.subBranches || []).map((b, idx) => `   - ${p.id}.${idx + 1} ${b.replace(/^[\d٠-٩]+[\.\-–\s]+/, '').trim()}`).join('\n');
+      return `${p.id}. ${p.title}${marker}${branches ? '\n' + branches : ''}`;
+    });
+    return (
+      'نەخشەی تەواوی پێڕستی توێژینەوەکە (بۆ پاراستنی یەکێتیی ناوەڕۆک و قەدەغەکردنی تێکەڵبوون یان دووبارەبوونەوەی بابەتی بەشەکانی تر):\n' +
+      lines.join('\n')
+    );
+  }
+
+  extractAlignedSubHeadings(part: { id: number; content?: string; subBranches?: string[] }): string[] {
+    const content = (part.content || '').trim();
+    const extracted: string[] = [];
+    if (content) {
+      for (const line of content.split('\n')) {
+        const m = line.trim().match(/^#{2,3}\s+(.+)$/);
+        if (!m) continue;
+        const heading = m[1].replace(/\*\*/g, '').trim();
+        if (!heading) continue;
+        if (/^(?:پەراوێزەکانی ئەم بەشە|لیستی سەرچاوە|سەرچاوە بەکارهاتووەکان|References|Bibliography)/i.test(heading)) {
+          continue;
+        }
+        extracted.push(heading);
+      }
+    }
+    if (extracted.length > 0) return extracted.slice(0, 8);
+    return (part.subBranches || []).map((b, i) => {
+      const clean = b.replace(/^[\d٠-٩]+(?:\.[\d٠-٩]+)*\s*[-–:.]?\s*/, '').trim();
+      return `${part.id}.${i + 1} ${clean}`;
+    });
   }
 
   parseAndValidateAiOutline(
@@ -217,8 +240,10 @@ export class AcademicOutlineArchitectService {
     fallbackParts: AcademicOutlinePart[],
     projectTitle: string
   ): AcademicOutlinePart[] {
-    const jsonMatch = (rawText || '').match(/\{[\s\S]*\}/);
-    let parsedParts: Array<{ title?: string; axisTitle?: string; subBranches?: string[]; chapterObjective?: string }> = [];
+    const fencedMatch = (rawText || '').match(/```(?:json)?\s*([\s\S]*?)```/i);
+    const candidateSource = fencedMatch ? fencedMatch[1] : (rawText || '');
+    const jsonMatch = candidateSource.match(/\{[\s\S]*\}/);
+    let parsedParts: Array<{ id?: number; title?: string; axisTitle?: string; subBranches?: string[]; chapterObjective?: string }> = [];
 
     if (jsonMatch) {
       try {
@@ -231,14 +256,14 @@ export class AcademicOutlineArchitectService {
       const lines = (rawText || '').split('\n');
       for (const line of lines) {
         const m = line.match(/^(\d+)\s*[|\-:\.]\s*(.+)/);
-        if (m) parsedParts.push({ title: m[2].trim() });
+        if (m) parsedParts.push({ id: Number(m[1]), title: m[2].trim() });
       }
     }
 
     if (parsedParts.length === 0) return fallbackParts;
 
     const updated = fallbackParts.map((base, idx) => {
-      const ai = parsedParts[idx];
+      const ai = parsedParts.find((item) => Number(item?.id) === base.id) || parsedParts[idx];
       if (!ai?.title) return base;
       const ord = KURDISH_ORDINALS[idx] || String(idx + 1);
       const cleanedTitle = this.stripRedundantProjectTitle(ai.title, projectTitle, base.title);
@@ -247,8 +272,11 @@ export class AcademicOutlineArchitectService {
         ? this.stripRedundantProjectTitle(ai.axisTitle, projectTitle, base.axisTitle || '')
         : base.axisTitle;
       const cleanedBranches = Array.isArray(ai.subBranches) && ai.subBranches.length >= 2
-        ? ai.subBranches.slice(0, 4).map((b, bIdx) =>
-            this.stripRedundantProjectTitle(String(b || ''), projectTitle, base.subBranches?.[bIdx] || `لقی ${idx + 1}.${bIdx + 1}`)
+        ? this.deduplicateSubBranches(
+            ai.subBranches.slice(0, 4).map((b, bIdx) =>
+              this.stripRedundantProjectTitle(String(b || ''), projectTitle, base.subBranches?.[bIdx] || `لقی ${idx + 1}.${bIdx + 1}`)
+            ),
+            base.subBranches || []
           )
         : base.subBranches;
 
@@ -265,12 +293,69 @@ export class AcademicOutlineArchitectService {
     return this.deduplicateSiblingTitles(updated, fallbackParts);
   }
 
-  private pickDisciplineTemplates(subject: string): ChapterBlueTemplate[] {
-    const s = (subject || '').trim();
-    for (const [key, templates] of Object.entries(DISCIPLINE_CORE_TEMPLATES)) {
-      if (s.includes(key)) return [...templates, ...GENERAL_ACADEMIC_TEMPLATES.slice(3)];
+  private parseSelectedMethods(raw: string): string[] {
+    const parsed = (raw || '')
+      .split(/[+،,|]+/)
+      .map((m) => m.trim())
+      .filter(Boolean);
+    return parsed.length > 0 ? parsed : ['میتۆدی وەسفی', 'میتۆدی شیکاری'];
+  }
+
+  private extractTopicFocus(projectTitle: string): string {
+    const clean = (projectTitle || '').replace(/[«»"']/g, '').replace(/\s+/g, ' ').trim();
+    if (!clean) return 'تەوەری سەرەکیی لێکۆڵینەوە';
+    const words = clean.split(' ');
+    return words.length <= 6 ? clean : words.slice(0, 6).join(' ');
+  }
+
+  private tailorBranchesToMethods(branches: string[], methods: string[], partIndex: number, totalParts: number): string[] {
+    const joined = methods.join(' ');
+    const out = [...branches];
+    const isAppliedSlot = partIndex >= Math.max(2, totalParts - 2);
+    if (!isAppliedSlot) return out;
+
+    const methodRules: Array<{ match: boolean; covered: boolean; branch: string }> = [
+      {
+        match: joined.includes('بەراوردکاری'),
+        covered: out.some((b) => b.includes('بەراورد')),
+        branch: 'شیکاریی بەراوردکاری لەنێوان نموونە و ڕوانگەکاندا بەپێی پێوەرە زانستییەکان'
+      },
+      {
+        match: joined.includes('مەیدانی') || joined.includes('ئاماری') || joined.includes('چەندایەتی'),
+        covered: out.some((b) => b.includes('مەیدانی') || b.includes('ئاماری')),
+        branch: 'شیکردنەوەی داتا مەیدانی و ئامارییەکان و تاقیکردنەوەی گریمانەکان'
+      },
+      {
+        match: joined.includes('گوتار'),
+        covered: out.some((b) => b.includes('گوتار')),
+        branch: 'شیکاریی ڕەخنەییی گوتار و پێکهاتە واتاییەکان لە نموونە هەڵبژێردراوەکاندا'
+      },
+      {
+        match: joined.includes('مێژوویی'),
+        covered: out.some((b) => b.includes('مێژوو')),
+        branch: 'شوێنپێهەڵگرتنی گۆڕانکارییە مێژووییەکان و بەڵگەنامە ڕەسەنەکان'
+      }
+    ];
+
+    const alreadyHasMethodBranch = methodRules.some((r) => r.match && r.covered);
+    const missingRule = methodRules.find((r) => r.match && !r.covered);
+    if (missingRule) {
+      if (alreadyHasMethodBranch && out.length < 4) out.push(missingRule.branch);
+      else if (!alreadyHasMethodBranch) out[out.length - 1] = missingRule.branch;
     }
-    return GENERAL_ACADEMIC_TEMPLATES;
+    return out;
+  }
+
+  private deduplicateSubBranches(branches: string[], fallbackBranches: string[]): string[] {
+    const seen = new Set<string>();
+    return branches.map((b, idx) => {
+      const norm = b.replace(/^[\d٠-٩]+(?:\.[\d٠-٩]+)*\s*[-–:.]?\s*/, '').trim().toLowerCase();
+      if (!norm || seen.has(norm)) {
+        return fallbackBranches[idx] || b;
+      }
+      seen.add(norm);
+      return b;
+    });
   }
 
   private stripRedundantProjectTitle(candidate: string, projectTitle: string, fallback: string): string {

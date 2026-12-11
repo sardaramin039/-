@@ -159,34 +159,47 @@
 
                     <!-- Interactive Connection Node -->
                     <circle 
+                      role="button"
+                      tabindex="0"
+                      [attr.aria-label]="point.era + ' - ' + point.title"
                       [attr.cx]="point.x" 
                       cy="50" 
                       [attr.r]="selectedMythId() === point.id ? 9 : 6" 
                       [attr.fill]="selectedMythId() === point.id ? '#A51C30' : '#8C8273'" 
                       class="cursor-pointer transition-all duration-300 hover:fill-[#A51C30]"
                       (click)="selectedMythId.set(point.id)"
+                      (keydown.enter)="selectedMythId.set(point.id)"
+                      (keydown.space)="$event.preventDefault(); selectedMythId.set(point.id)"
                       [attr.id]="'timeline-node-' + point.id">
                     </circle>
 
                     <!-- Era Label Above Node -->
                     <text 
+                      role="button"
+                      tabindex="0"
                       [attr.x]="point.x" 
                       y="25" 
                       text-anchor="middle" 
                       [attr.fill]="selectedMythId() === point.id ? '#A51C30' : '#5C5446'" 
                       class="text-[8px] font-mono font-bold select-none cursor-pointer"
-                      (click)="selectedMythId.set(point.id)">
+                      (click)="selectedMythId.set(point.id)"
+                      (keydown.enter)="selectedMythId.set(point.id)"
+                      (keydown.space)="$event.preventDefault(); selectedMythId.set(point.id)">
                       {{ point.era }}
                     </text>
 
                     <!-- Title Label Below Node -->
                     <text 
+                      role="button"
+                      tabindex="0"
                       [attr.x]="point.x" 
                       y="75" 
                       text-anchor="middle" 
                       [attr.fill]="selectedMythId() === point.id ? '#1C1917' : '#8C8273'" 
                       class="text-[7.5px] font-serif select-none cursor-pointer"
-                      (click)="selectedMythId.set(point.id)">
+                      (click)="selectedMythId.set(point.id)"
+                      (keydown.enter)="selectedMythId.set(point.id)"
+                      (keydown.space)="$event.preventDefault(); selectedMythId.set(point.id)">
                       {{ point.title.split(' ')[2] || point.title.split(' ')[1] || point.title }}
                     </text>
                   }

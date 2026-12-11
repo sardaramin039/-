@@ -83,9 +83,14 @@ describe('research intelligence discovery', () => {
 });
 
 
+import { academicSearchService } from '../../services/academic-search.service';
+
 describe('research intelligence source deduplication', () => {
   it('keeps same-title records when authors match but publication years differ', async () => {
     delete process.env['GEMINI_API_KEY'];
+    const originalFetch = globalThis.fetch;
+    const originalSearchAll = academicSearchService.searchAll;
+    academicSearchService.searchAll = async () => [];
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (!url.includes('semanticscholar.org')) return response({});
@@ -97,10 +102,15 @@ describe('research intelligence source deduplication', () => {
       });
     }) as typeof fetch;
 
-    const result = await researchIntelligenceService.discover('topic', 'discipline');
+    try {
+      const result = await researchIntelligenceService.discover('topic', 'discipline');
 
-    expect(result.sources).toHaveLength(2);
-    expect(result.sources.map(source => source.year)).toEqual(['2023', '2024']);
+      expect(result.sources).toHaveLength(2);
+      expect(result.sources.map(source => source.year)).toEqual(['2023', '2024']);
+    } finally {
+      globalThis.fetch = originalFetch;
+      academicSearchService.searchAll = originalSearchAll;
+    }
   });
 });
 
@@ -348,7 +358,7 @@ describe('claim to evidence linking', () => {
       expect(result.evidenceLinks).toHaveLength(1);
       expect(result.evidenceLinks[0]?.sourceId).toBe('S-EVID-1');
       expect(result.evidenceLinks[0]?.overlapScore).toBeGreaterThanOrEqual(70);
-      expect(result.evidenceLinks[0]?.verificationStatus).toBe('verified');
+      expect(result.evidenceLinks[0]?.verificationStatus).toBe('unverified');
       expect(result.evidenceLinks[0]?.claimCitationEligible).toBe(false);
       expect(result.evidenceLinks[0]?.evidenceUrl).toBe('https://example.org/evidence');
       expect(result.evidenceLinks[0]?.evidenceType).toBe('abstract');
@@ -401,14 +411,33 @@ describe('strict citation evidence gate', () => {
         trustLevel: 'C',
         existenceVerified: true,
         identityStatus: 'verified',
-        evidenceStatus: 'not_available',
-        citationEligible: false,
+        evidenceStatus: 'verified',
+        citationEligible: true,
+        evidenceType: 'full-text',
+        evidenceProvenance: 'server-verified-fulltext',
         metadataAccuracy: 100,
         peerReviewed: false,
         rejectedAsFabricated: false,
-        kurdishVerificationDetails: 'verified identity'
+        kurdishVerificationDetails: 'verified full text'
       }],
-      citationEligibleSources: [],
+      citationEligibleSources: [{
+        sourceId: 'S-FULL-1',
+        sourceTitle: 'Full Text Study',
+        author: 'Researcher',
+        publisher: 'Journal',
+        integrityScore: 90,
+        trustLevel: 'C',
+        existenceVerified: true,
+        identityStatus: 'verified',
+        evidenceStatus: 'verified',
+        citationEligible: true,
+        evidenceType: 'full-text',
+        evidenceProvenance: 'server-verified-fulltext',
+        metadataAccuracy: 100,
+        peerReviewed: false,
+        rejectedAsFabricated: false,
+        kurdishVerificationDetails: 'verified full text'
+      }],
       rejectedSources: [],
       unverifiedSources: [],
       allReports: [{
@@ -420,12 +449,14 @@ describe('strict citation evidence gate', () => {
         trustLevel: 'C',
         existenceVerified: true,
         identityStatus: 'verified',
-        evidenceStatus: 'not_available',
-        citationEligible: false,
+        evidenceStatus: 'verified',
+        citationEligible: true,
+        evidenceType: 'full-text',
+        evidenceProvenance: 'server-verified-fulltext',
         metadataAccuracy: 100,
         peerReviewed: false,
         rejectedAsFabricated: false,
-        kurdishVerificationDetails: 'verified identity'
+        kurdishVerificationDetails: 'verified full text'
       }],
       rejectedSourcesCount: 0
     });

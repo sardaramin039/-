@@ -1,7 +1,11 @@
 import { Injectable, signal } from '@angular/core';
-import { auth, db, googleAuthProvider, safeOnAuthStateChanged } from '../firebase';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
-import { collection, query, where, getDocs, deleteDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import type { User } from 'firebase/auth';
+import {
+  ensureFirebaseLoaded,
+  getCachedFirebaseAuth,
+  safeObserveAuthState,
+  setFirebaseSessionHint
+} from '../firebase';
 
 export interface ChapterSnapshot {
   timestamp: string;
@@ -101,7 +105,7 @@ export class Data {
   constructor() {
     if (typeof window !== 'undefined') {
       try {
-        safeOnAuthStateChanged(auth, (user) => {
+        safeObserveAuthState((user) => {
           this.currentUser.set(user);
           if (user) {
             this.fetchHistory();
@@ -144,7 +148,9 @@ export class Data {
   // Google Sign-In helper using Firebase auth popup
   async loginWithGoogle(): Promise<User | null> {
     try {
-      const result = await signInWithPopup(auth, googleAuthProvider);
+      const { auth, authMod, googleAuthProvider } = await ensureFirebaseLoaded();
+      const result = await authMod.signInWithPopup(auth, googleAuthProvider);
+      setFirebaseSessionHint(true);
       return result.user;
     } catch (err: unknown) {
       console.error('Login error:', err);
@@ -155,7 +161,12 @@ export class Data {
   // Sign-Out
   async logout(): Promise<void> {
     try {
-      await signOut(auth);
+      const authObj = getCachedFirebaseAuth();
+      if (authObj) {
+        const { authMod } = await ensureFirebaseLoaded();
+        await authMod.signOut(authObj);
+      }
+      setFirebaseSessionHint(false);
     } catch (err: unknown) {
       console.error('Logout error:', err);
       throw err;
@@ -170,11 +181,12 @@ export class Data {
     
     try {
       if (user) {
-        const q = query(
-          collection(db, path),
-          where('userId', '==', user.uid)
+        const { db, firestoreMod } = await ensureFirebaseLoaded();
+        const q = firestoreMod.query(
+          firestoreMod.collection(db, path),
+          firestoreMod.where('userId', '==', user.uid)
         );
-        const querySnapshot = await getDocs(q);
+        const querySnapshot = await firestoreMod.getDocs(q);
         const list: SavedManuscript[] = [];
         querySnapshot.forEach((docSnap) => {
           list.push({ id: docSnap.id, ...docSnap.data() } as SavedManuscript);
@@ -241,8 +253,9 @@ export class Data {
 
     if (user) {
       try {
-        const docId = doc(collection(db, path)).id;
-        const docRef = doc(db, path, docId);
+        const { db, firestoreMod } = await ensureFirebaseLoaded();
+        const docId = firestoreMod.doc(firestoreMod.collection(db, path)).id;
+        const docRef = firestoreMod.doc(db, path, docId);
 
         const payload = {
           userId: user.uid,
@@ -260,10 +273,10 @@ export class Data {
             snapshots: c.snapshots || [],
             isEncryptedInVault: c.isEncryptedInVault || false
           })),
-          createdAt: serverTimestamp()
+          createdAt: firestoreMod.serverTimestamp()
         };
 
-        await setDoc(docRef, payload);
+        await firestoreMod.setDoc(docRef, payload);
         await this.fetchHistory();
       } catch (error) {
         console.warn('Firestore database write failed gracefully/silently (quota or offline limits):', error);
@@ -301,7 +314,8 @@ export class Data {
     }
 
     try {
-      await deleteDoc(doc(db, 'refinements', id));
+      const { db, firestoreMod } = await ensureFirebaseLoaded();
+      await firestoreMod.deleteDoc(firestoreMod.doc(db, 'refinements', id));
     } catch (error) {
       console.warn('Firestore database delete failed gracefully/silently:', error);
     }
@@ -317,11 +331,12 @@ export class Data {
 
     this.isSourcesLoading.set(true);
     try {
-      const q = query(
-        collection(db, 'sources'),
-        where('userId', '==', user.uid)
+      const { db, firestoreMod } = await ensureFirebaseLoaded();
+      const q = firestoreMod.query(
+        firestoreMod.collection(db, 'sources'),
+        firestoreMod.where('userId', '==', user.uid)
       );
-      const querySnapshot = await getDocs(q);
+      const querySnapshot = await firestoreMod.getDocs(q);
       const list: AcademicSource[] = [];
       querySnapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -396,7 +411,8 @@ export class Data {
     if (user) {
       this.isFirebaseSaving.set(true);
       try {
-        const docRef = doc(collection(db, 'sources'));
+        const { db, firestoreMod } = await ensureFirebaseLoaded();
+        const docRef = firestoreMod.doc(firestoreMod.collection(db, 'sources'));
         const payload = {
           userId,
           author: source.author,
@@ -414,9 +430,9 @@ export class Data {
           citationEligible: false,
           // Newly entered sources are unverified until authoritative verification succeeds.
           isVerified: false,
-          createdAt: serverTimestamp()
+          createdAt: firestoreMod.serverTimestamp()
         };
-        await setDoc(docRef, payload);
+        await firestoreMod.setDoc(docRef, payload);
         await this.fetchSources(); // Refresh to get the actual server doc IDs
       } catch (error) {
         console.warn('Firestore source save failed gracefully/silently (quota or offline limits):', error);
@@ -447,7 +463,8 @@ export class Data {
 
     // 4. Sync delete to cloud
     try {
-      await deleteDoc(doc(db, 'sources', id));
+      const { db, firestoreMod } = await ensureFirebaseLoaded();
+      await firestoreMod.deleteDoc(firestoreMod.doc(db, 'sources', id));
     } catch (error) {
       console.warn('Firestore source delete failed gracefully/silently:', error);
     }

@@ -250,14 +250,14 @@ export abstract class AppControllerBase implements OnInit {
     if (!c) return 0;
     const list = this.chapters();
     const totalPages = this.refineForm?.get('targetPages')?.value || this.refineForm?.get('size')?.value || 10;
-    return this.getChapterTargetWords(c, list, totalPages * 350);
+    return this.getChapterTargetWords(c, list, totalPages * 300);
   }
 
   targetWordsPerChapter = computed(() => {
     const list = this.chapters();
     if (list.length === 0) return 0;
     const totalPages = Math.max(1, this.refineForm?.get('targetPages')?.value || this.refineForm?.get('size')?.value || 10);
-    return Math.round((totalPages * 350) / (list.length || 1));
+    return Math.round((totalPages * 300) / (list.length || 1));
   });
 
   bookProgressSummary = computed<BookProgressSummary>(() => {
@@ -282,7 +282,7 @@ export abstract class AppControllerBase implements OnInit {
     sizeMode: ['target', Validators.required],
     size: [10, [Validators.required, Validators.min(1)]],
     targetPages: [10, [Validators.required, Validators.min(1)]],
-    targetWordCount: [3500, [Validators.required, Validators.min(350)]],
+    targetWordCount: [3000, [Validators.required, Validators.min(300)]],
     minPages: [9, [Validators.required, Validators.min(1)]],
     maxPages: [11, [Validators.required, Validators.min(1)]],
     selectedBook: [''],
@@ -295,7 +295,7 @@ export abstract class AppControllerBase implements OnInit {
     includeDedication: [true], includeIntro: [true], includeTOC: [true],
     includeConclusion: [true], includeRecommendations: [true], includeReferences: [true],
     thesisStructureType: ['humanities'],
-    ragModel: ['gemini-2.5-pro'], ragLimit: [8],
+    ragModel: ['gemini-4-hydrogen'], ragLimit: [8],
     temperature: [0.7], thinkingTokens: [2048], writingTokens: [8192],
     thesisDefense: [false]
   });
@@ -322,13 +322,13 @@ export abstract class AppControllerBase implements OnInit {
   ngOnInit(): void {
     this.bridge.refineForm = this.refineForm;
     this.refineForm.get('targetPages')?.valueChanges.subscribe((pages: number) => {
-      if (Number.isFinite(Number(pages)) && this.refineForm.get('targetWordCount')?.value !== Number(pages) * 350) {
-        this.refineForm.patchValue({ targetWordCount: Number(pages) * 350 }, { emitEvent: false });
+      if (Number.isFinite(Number(pages)) && this.refineForm.get('targetWordCount')?.value !== Number(pages) * 300) {
+        this.refineForm.patchValue({ targetWordCount: Number(pages) * 300 }, { emitEvent: false });
       }
     });
     this.refineForm.get('targetWordCount')?.valueChanges.subscribe((words: number) => {
-      if (Number.isFinite(Number(words)) && Number(words) >= 350) {
-        const pages = Math.ceil(Number(words) / 350);
+      if (Number.isFinite(Number(words)) && Number(words) >= 300) {
+        const pages = Math.ceil(Number(words) / 300);
         if (this.refineForm.get('targetPages')?.value !== pages) {
           this.refineForm.patchValue({ targetPages: pages, size: pages }, { emitEvent: false });
         }

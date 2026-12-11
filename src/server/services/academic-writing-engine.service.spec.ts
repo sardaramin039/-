@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AcademicWritingEngineService } from './academic-writing-engine.service';
 
 function makeClient(payload: unknown) {
@@ -10,6 +10,14 @@ function makeClient(payload: unknown) {
 }
 
 describe('AcademicWritingEngineService evidence and output safety', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('never returns model-suggested quotes when no source evidence is provided', async () => {
     const client = makeClient({
       researchQuestion: 'What effects does the intervention have?',

@@ -1,0 +1,283 @@
+<main class="max-w-6xl w-full mx-auto p-3 sm:p-4 md:p-6 space-y-6 flex-1 min-w-0">
+  <section [class]="'p-4 sm:p-5 rounded-2xl border shadow-xl space-y-5 ' + (darkMode() ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-stone-300')">
+    <h3 class="text-base font-bold text-emerald-400 flex items-center gap-2 border-b border-slate-800 pb-2.5">
+      <span class="material-icons">edit_note</span><span>پەنجەرەی یەکەم: زانیارییەکانی نوسین</span>
+    </h3>
+
+    <div>
+      <label for="project-title-input" class="block text-sm font-bold mb-1.5 text-amber-300">ناونیشان:</label>
+      <input id="project-title-input" type="text" [value]="projectTitle()" (input)="projectTitle.set(readVal($event))"
+             placeholder="ناونیشانی کتێب، تێز یان توێژینەوەکەت لێرە بنووسە..."
+             class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white text-base focus:border-emerald-500 focus:outline-none" />
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div>
+        <label for="subject-select" class="block text-xs font-bold mb-1.5 text-slate-300">بابەت:</label>
+        <select id="subject-select" [value]="subject()" (change)="subject.set(readVal($event))"
+                class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm">
+          @for (s of subjectsList; track s) { <option [value]="s" [selected]="subject() === s">{{ s }}</option> }
+        </select>
+        @if (subject() === 'هتد') {
+          <input type="text" [value]="customSubject()" (input)="customSubject.set(readVal($event))"
+                 placeholder="بابەتەکە دیاری بکە..."
+                 class="mt-2 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
+        }
+      </div>
+      <div>
+        <label for="writing-type-select" class="block text-xs font-bold mb-1.5 text-slate-300">جۆری نوسین:</label>
+        <select id="writing-type-select" [value]="writingType()" (change)="writingType.set(readVal($event))"
+                class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm">
+          @for (t of writingTypesList; track t) { <option [value]="t" [selected]="writingType() === t">{{ t }}</option> }
+        </select>
+      </div>
+      <div>
+        <label for="academic-level-select" class="block text-xs font-bold mb-1.5 text-slate-300">ئاست:</label>
+        <select id="academic-level-select" [value]="academicLevel()" (change)="academicLevel.set(readVal($event))"
+                class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm">
+          @for (l of levelsList; track l) { <option [value]="l" [selected]="academicLevel() === l">{{ l }}</option> }
+        </select>
+      </div>
+      <div>
+        <label for="target-pages-input" class="block text-xs font-bold mb-1.5 text-emerald-300">قەبارە (بە لاپەڕە):</label>
+        <input id="target-pages-input" type="number" min="1" max="2000" [value]="targetPages()" (input)="setTargetPages($event)"
+               class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-emerald-600 text-white text-sm font-bold" />
+        <p class="text-[11px] text-amber-300 mt-1">
+          تێبینی: ١ لاپەڕە = ٣٠٠ وشە ({{ totalWords() }} وشە / {{ calculatedPartsCount() }} بەش)
+        </p>
+      </div>
+    </div>
+
+    <div class="pt-1">
+      <app-research-method-multiselect
+        [selectedMethods]="selectedResearchMethods()"
+        [darkMode]="darkMode()"
+        (selectedMethodsChange)="selectedResearchMethods.set($event)" />
+    </div>
+  </section>
+
+  <!-- Control Icons Section -->
+  <section [class]="'p-4 sm:p-5 rounded-2xl border shadow-xl space-y-4 ' + (darkMode() ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-stone-300')">
+    <h3 class="text-base font-bold text-amber-300 flex items-center gap-2 border-b border-slate-800 pb-2.5">
+      <span class="material-icons">dashboard_customize</span><span>ئایکۆنەکانی کۆنتڕۆڵی نوسین و ژیریی دەستکرد</span>
+    </h3>
+
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <button type="button" (click)="dialecticMode.set(!dialecticMode())" [attr.aria-pressed]="dialecticMode()"
+              [class]="'p-3.5 rounded-2xl border text-right transition-all flex flex-col justify-between gap-2 ' + (dialecticMode() ? 'bg-emerald-900/50 border-emerald-500 text-white shadow-lg' : 'bg-slate-950/70 border-slate-800 text-slate-400')">
+        <div class="flex items-center justify-between w-full">
+          <span class="material-icons text-amber-400">account_tree</span>
+          <span [class]="'text-[10px] font-bold px-2 py-0.5 rounded-full ' + (dialecticMode() ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400')">{{ dialecticMode() ? 'ON' : 'OFF' }}</span>
+        </div>
+        <div><div class="text-xs font-bold">ئایکۆنی دیالێکت</div><div class="text-[10px] opacity-80">تێکەڵکراو لەناو پەرەگراف</div></div>
+      </button>
+
+      <button type="button" (click)="copyStyleMode.set(!copyStyleMode())" [attr.aria-pressed]="copyStyleMode()"
+              [class]="'p-3.5 rounded-2xl border text-right transition-all flex flex-col justify-between gap-2 ' + (copyStyleMode() ? 'bg-emerald-900/50 border-emerald-500 text-white shadow-lg' : 'bg-slate-950/70 border-slate-800 text-slate-400')">
+        <div class="flex items-center justify-between w-full">
+          <span class="material-icons text-sky-400">content_copy</span>
+          <span [class]="'text-[10px] font-bold px-2 py-0.5 rounded-full ' + (copyStyleMode() ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400')">{{ copyStyleMode() ? 'ON' : 'OFF' }}</span>
+        </div>
+        <div><div class="text-xs font-bold">کۆپی ستایل</div><div class="text-[10px] opacity-80">دەق یان فایلی Word / PDF</div></div>
+      </button>
+
+      <button type="button" (click)="comparisonMode.set(!comparisonMode())" [attr.aria-pressed]="comparisonMode()"
+              [class]="'p-3.5 rounded-2xl border text-right transition-all flex flex-col justify-between gap-2 ' + (comparisonMode() ? 'bg-emerald-900/50 border-emerald-500 text-white shadow-lg' : 'bg-slate-950/70 border-slate-800 text-slate-400')">
+        <div class="flex items-center justify-between w-full">
+          <span class="material-icons text-purple-400">compare_arrows</span>
+          <span [class]="'text-[10px] font-bold px-2 py-0.5 rounded-full ' + (comparisonMode() ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400')">{{ comparisonMode() ? 'ON' : 'OFF' }}</span>
+        </div>
+        <div><div class="text-xs font-bold">ئایکۆنی بەراورد</div><div class="text-[10px] opacity-80">٢ فایلی Word/PDF + ڕووی بەراورد</div></div>
+      </button>
+
+      <button type="button" (click)="coverPageMode.set(!coverPageMode())" [attr.aria-pressed]="coverPageMode()"
+              [class]="'p-3.5 rounded-2xl border text-right transition-all flex flex-col justify-between gap-2 ' + (coverPageMode() ? 'bg-emerald-900/50 border-emerald-500 text-white shadow-lg' : 'bg-slate-950/70 border-slate-800 text-slate-400')">
+        <div class="flex items-center justify-between w-full">
+          <span class="material-icons text-rose-400">book</span>
+          <span [class]="'text-[10px] font-bold px-2 py-0.5 rounded-full ' + (coverPageMode() ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400')">{{ coverPageMode() ? 'ON' : 'OFF' }}</span>
+        </div>
+        <div><div class="text-xs font-bold">بەرگی تێز</div><div class="text-[10px] opacity-80">پەڕەی بەرگی فەرمی</div></div>
+      </button>
+
+      <div class="p-3.5 rounded-2xl border bg-slate-950/80 border-slate-800 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between">
+          <span class="material-icons text-orange-400">thermostat</span>
+          <span class="text-xs font-mono font-bold text-orange-300">{{ temperature() }}</span>
+        </div>
+        <label for="temp-range" class="text-xs font-bold text-slate-200">پلەی گەرمی نوسین</label>
+        <input id="temp-range" type="range" min="0.1" max="1.2" step="0.05" [value]="temperature()" (input)="temperature.set(readNum($event, 0.5))" class="w-full accent-orange-400" />
+      </div>
+
+      <div class="p-3.5 rounded-2xl border bg-slate-950/80 border-slate-800 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between">
+          <span class="material-icons text-cyan-400">psychology</span>
+          <span class="text-[11px] font-mono font-bold text-cyan-300">{{ thinkingTokens() }}</span>
+        </div>
+        <label for="thinking-select" class="text-xs font-bold text-slate-200">تۆکێنی بیرکردنەوە</label>
+        <select id="thinking-select" [value]="thinkingTokens()" (change)="thinkingTokens.set(readNum($event, 1024))" class="w-full px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+          <option value="0" [selected]="thinkingTokens() === 0">0 (بێ بیرکردنەوە)</option>
+          <option value="1024" [selected]="thinkingTokens() === 1024">1,024 (ڕێژەی زێڕینی پڕۆفیسۆر)</option>
+          <option value="2048" [selected]="thinkingTokens() === 2048">2,048</option>
+          <option value="4096" [selected]="thinkingTokens() === 4096">4,096</option>
+          <option value="8192" [selected]="thinkingTokens() === 8192">8,192</option>
+          <option value="16384" [selected]="thinkingTokens() === 16384">16,384</option>
+        </select>
+      </div>
+
+      <div class="p-3.5 rounded-2xl border bg-slate-950/80 border-slate-800 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between">
+          <span class="material-icons text-emerald-400">generating_tokens</span>
+          <span class="text-[11px] font-mono font-bold text-emerald-300">{{ outputTokens() }}</span>
+        </div>
+        <label for="output-tokens-select" class="text-xs font-bold text-slate-200">تۆکێنی نوسین</label>
+        <select id="output-tokens-select" [value]="outputTokens()" (change)="outputTokens.set(readNum($event, 8192))" class="w-full px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+          <option value="4096" [selected]="outputTokens() === 4096">4,096</option>
+          <option value="8192" [selected]="outputTokens() === 8192">8,192 (ستاندارد)</option>
+          <option value="16384" [selected]="outputTokens() === 16384">16,384 (درێژ)</option>
+          <option value="32768" [selected]="outputTokens() === 32768">32,768 (زۆر درێژ)</option>
+        </select>
+      </div>
+
+      <button type="button" (click)="customSourcesMode.set(!customSourcesMode())" [attr.aria-pressed]="customSourcesMode()"
+              [class]="'p-3.5 rounded-2xl border text-right transition-all flex flex-col justify-between gap-2 ' + (customSourcesMode() ? 'bg-emerald-900/50 border-emerald-500 text-white' : 'bg-slate-950/70 border-slate-800 text-slate-400')">
+        <div class="flex items-center justify-between w-full">
+          <span class="material-icons text-teal-400">library_books</span>
+          <span [class]="'text-[10px] font-bold px-2 py-0.5 rounded-full ' + (customSourcesMode() ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400')">{{ customSourcesMode() ? 'ON' : 'OFF' }}</span>
+        </div>
+        <div><div class="text-xs font-bold">سەرچاوەی تایبەت</div><div class="text-[10px] opacity-80">قوفڵی سەرچاوەکان</div></div>
+      </button>
+
+      <button type="button" (click)="customOutlineMode.set(!customOutlineMode())" [attr.aria-pressed]="customOutlineMode()"
+              [class]="'p-3.5 rounded-2xl border text-right transition-all flex flex-col justify-between gap-2 ' + (customOutlineMode() ? 'bg-emerald-900/50 border-emerald-500 text-white' : 'bg-slate-950/70 border-slate-800 text-slate-400')">
+        <div class="flex items-center justify-between w-full">
+          <span class="material-icons text-indigo-400">format_list_numbered</span>
+          <span [class]="'text-[10px] font-bold px-2 py-0.5 rounded-full ' + (customOutlineMode() ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400')">{{ customOutlineMode() ? 'ON' : 'OFF' }}</span>
+        </div>
+        <div><div class="text-xs font-bold">پێڕستی تایبەت</div><div class="text-[10px] opacity-80">دابەشکاریی دەستی</div></div>
+      </button>
+    </div>
+
+    <!-- Expandable Drawers -->
+    @if (copyStyleMode()) {
+      <div class="p-4 rounded-xl bg-slate-950 border border-sky-500/40 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-bold text-sky-300">کۆپی ستایل (دەق یان فایلی Word / PDF):</span>
+          <label class="cursor-pointer min-h-[38px] px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold flex items-center gap-1">
+            <span class="material-icons text-sm">upload_file</span><span>بارکردنی فایلی Word / PDF</span>
+            <input type="file" accept=".docx,.doc,.pdf,.txt" (change)="handleFileUpload($event, 'style')" class="hidden" />
+          </label>
+        </div>
+        @if (styleFileName()) { <div class="text-xs text-emerald-400">فایل: {{ styleFileName() }}</div> }
+        <textarea rows="3" [value]="styleSampleText()" (input)="styleSampleText.set(readVal($event))" placeholder="دەقی نموونە لێرە دابنێ..."
+                  class="w-full p-3 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"></textarea>
+      </div>
+    }
+
+    @if (comparisonMode()) {
+      <div class="p-4 rounded-xl bg-slate-950 border border-purple-500/40 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-xs font-bold text-purple-300">بەراوردکاری (دوو فایلی Word/PDF + بۆشایی ڕووی بەراوردکاری):</h4><button type="button" (click)="isComparisonViewerOpen.set(true)" class="min-h-[34px] px-3 py-1 rounded-lg bg-purple-700 hover:bg-purple-600 text-white text-[11px] font-bold flex items-center gap-1"><span class="material-icons text-sm">open_in_full</span><span>پیشاندانی بەراوردی تەنیشت‌یەک</span></button></div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold">١. فایلی یەکەم:</span>
+              <label class="cursor-pointer px-2.5 py-1 rounded bg-purple-700 hover:bg-purple-600 text-white text-[11px] font-bold">
+                <span>بارکردنی Word/PDF</span><input type="file" accept=".docx,.doc,.pdf,.txt" (change)="handleFileUpload($event, 'comp1')" class="hidden" />
+              </label>
+            </div>
+            @if (compareFile1Name()) { <div class="text-[11px] text-emerald-400">{{ compareFile1Name() }}</div> }
+            <textarea rows="3" [value]="compareText1()" (input)="compareText1.set(readVal($event))" placeholder="دەقی یەکەم..." class="w-full p-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"></textarea>
+          </div>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold">٢. فایلی دووەم:</span>
+              <label class="cursor-pointer px-2.5 py-1 rounded bg-purple-700 hover:bg-purple-600 text-white text-[11px] font-bold">
+                <span>بارکردنی Word/PDF</span><input type="file" accept=".docx,.doc,.pdf,.txt" (change)="handleFileUpload($event, 'comp2')" class="hidden" />
+              </label>
+            </div>
+            @if (compareFile2Name()) { <div class="text-[11px] text-emerald-400">{{ compareFile2Name() }}</div> }
+            <textarea rows="3" [value]="compareText2()" (input)="compareText2.set(readVal($event))" placeholder="دەقی دووەم..." class="w-full p-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"></textarea>
+          </div>
+          <div class="space-y-2">
+            <span class="text-xs font-bold text-amber-300 block">٣. ڕووی بەراوردکاری:</span>
+            <textarea rows="3" [value]="comparisonAxis()" (input)="comparisonAxis.set(readVal($event))" placeholder="ڕووی بەراوردکاری لێرە بنووسە..." class="w-full p-2.5 rounded-lg bg-slate-900 border border-amber-500/40 text-xs text-white"></textarea>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (coverPageMode()) {
+      <div class="p-4 rounded-xl bg-slate-950 border border-rose-500/30 space-y-3">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+          <div>
+            <label for="university-template-select" class="text-[11px] text-rose-300 font-bold block mb-1">قالب و ستانداردی زانکۆی هەرێمی کوردستان:</label>
+            <select id="university-template-select" [value]="universityTemplateId()" (change)="selectUniversityTemplate($event)" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-rose-500/40 text-xs text-white font-bold">
+              @for (tpl of universityTemplatesList; track tpl.id) {
+                <option [value]="tpl.id" [selected]="universityTemplateId() === tpl.id">{{ tpl.nameKu }}</option>
+              }
+            </select>
+          </div>
+          <div class="px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800 text-[11px] text-slate-300 flex flex-wrap items-center gap-2">
+            <span class="text-emerald-300 font-bold">پەراوێزی لاپەڕە:</span>
+            <span>ڕاست {{ activeUniversityTemplate().marginCm.right }}cm</span>
+            <span>چەپ {{ activeUniversityTemplate().marginCm.left }}cm</span>
+            <span>فۆنت {{ activeUniversityTemplate().fontFamily }} ({{ activeUniversityTemplate().bodyFontSizePt }}pt)</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div><label class="text-[11px] text-slate-400 block mb-1">ناوی زانکۆ / ناوەند:</label><input type="text" [value]="universityName()" (input)="universityName.set(readVal($event))" class="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" /></div>
+          <div><label class="text-[11px] text-slate-400 block mb-1">ناوی توێژەر / نووسەر:</label><input type="text" [value]="researcherName()" (input)="researcherName.set(readVal($event))" class="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" /></div>
+          <div><label class="text-[11px] text-slate-400 block mb-1">ناوی سەرپەرشتیار:</label><input type="text" [value]="supervisorName()" (input)="supervisorName.set(readVal($event))" class="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" /></div>
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">شێوازی سەرچاوەدان:</label>
+            <select [value]="citationStyle()" (change)="citationStyle.set(readVal($event))" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+              @for (c of citationStylesList; track c) { <option [value]="c" [selected]="citationStyle() === c">{{ c }}</option> }
+            </select>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (customSourcesMode()) {
+      <div class="p-3.5 rounded-xl bg-slate-950 border border-teal-500/40 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="text-xs font-bold text-teal-300">سەرچاوە تایبەتەکان (قفڵکردنی کتێب، تێز یان Zotero/EndNote):</label>
+          <label class="cursor-pointer min-h-[34px] px-3 py-1 rounded-lg bg-teal-700 hover:bg-teal-600 text-white text-[11px] font-bold flex items-center gap-1.5 transition">
+            <span class="material-icons text-sm">upload_file</span>
+            <span>هاوردەکردنی فایلی .bib / .ris</span>
+            <input type="file" accept=".bib,.ris" (change)="importBibRisFile($event)" class="hidden" />
+          </label>
+        </div>
+        @if (bibImportNotice()) {
+          <div class="text-[11px] font-medium text-emerald-300 bg-emerald-950/50 border border-emerald-500/30 rounded-lg px-2.5 py-1.5">
+            {{ bibImportNotice() }}
+          </div>
+        }
+        <textarea rows="3" [value]="customSourcesText()" (input)="customSourcesText.set(readVal($event))"
+                  placeholder="سەرچاوە تایبەتەکان یان تۆماری BibTeX/RISـی هاوردەکراو لێرە دەردەکەوێت..."
+                  class="w-full p-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"></textarea>
+      </div>
+    }
+
+    @if (customOutlineMode()) {
+      <div class="p-3 rounded-xl bg-slate-950 border border-indigo-500/40">
+        <label class="text-xs font-bold text-indigo-300 block mb-1">پێڕستی تایبەت (هەر بەشێک لە دێڕێکدا):</label>
+        <textarea rows="4" [value]="customOutlineText()" (input)="customOutlineText.set(readVal($event))" class="w-full p-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"></textarea>
+      </div>
+    }
+  </section>
+
+  @if (statusMessage().startsWith('⚠️')) {
+    <div role="alert" class="p-3 rounded-xl bg-amber-950/60 border border-amber-500/50 text-amber-200 text-xs font-bold text-center">
+      {{ statusMessage() }}
+    </div>
+  }
+
+  <div class="flex justify-center pt-2 pb-10">
+    <button type="button" (click)="sendToWindow2()" [disabled]="isReviewingStructure() || isBusyWriting()" aria-label="ناردن بۆ پەنجەرەی دووەم"
+            class="min-h-[52px] max-w-full px-6 sm:px-10 py-3.5 rounded-2xl bg-gradient-to-l from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-60 disabled:cursor-wait text-white font-black text-sm sm:text-base shadow-2xl flex items-center justify-center gap-2 sm:gap-3 transition-all hover:scale-105 disabled:hover:scale-100">
+      <span class="material-icons text-xl sm:text-2xl shrink-0" [class.animate-spin]="isReviewingStructure()">{{ isReviewingStructure() ? 'autorenew' : 'send' }}</span>
+      <span>{{ isReviewingStructure() ? 'خەریکی داڕشتنی پێڕستی زیرەکە بە AI...' : ('ناردن بۆ پەنجەرەی دووەم (دابەشکردن بۆ ' + calculatedPartsCount() + ' بەش)') }}</span>
+      @if (!isReviewingStructure()) { <span class="material-icons text-xl shrink-0">arrow_back</span> }
+    </button>
+  </div>
+</main>

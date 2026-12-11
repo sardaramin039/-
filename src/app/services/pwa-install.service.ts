@@ -51,11 +51,27 @@ export class PwaInstallService {
 
   private registerServiceWorker(): void {
     if (!('serviceWorker' in navigator)) return;
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
-        // Ignore registration failures in restricted preview frames
-      });
-    }, { once: true });
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let hasReloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !hasReloaded) {
+        hasReloaded = true;
+        window.location.reload();
+      }
+    });
+    const doRegister = () => {
+      navigator.serviceWorker
+        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+        .then((reg) => reg.update().catch((): void => undefined))
+        .catch(() => {
+          // Ignore registration failures in restricted preview frames
+        });
+    };
+    if (document.readyState === 'complete') {
+      doRegister();
+    } else {
+      window.addEventListener('load', doRegister, { once: true });
+    }
   }
 
   async triggerInstall(): Promise<'accepted' | 'dismissed' | 'ios' | 'unavailable'> {

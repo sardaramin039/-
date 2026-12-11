@@ -5,6 +5,10 @@ import { robustParseJson } from '../utils/json-repair';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { peerReviewSchema, literatureGapSchema, harvardReviewSchema } from '../utils/academic-analysis.schemas';
 import { academicReviewerService } from '../services/academic-reviewer.service';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export function createEvaluationReviewRouter(getGeminiClient: () => GoogleGenAI): Router {
   const router = Router();
@@ -36,12 +40,12 @@ export function createEvaluationReviewRouter(getGeminiClient: () => GoogleGenAI)
 }`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: userPrompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           responseMimeType: 'application/json',
           temperature: 0.3
-        }
+        })
       });
 
       res.json(robustParseJson(response.text || ''));
@@ -76,12 +80,12 @@ export function createEvaluationReviewRouter(getGeminiClient: () => GoogleGenAI)
 }`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: userPrompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           responseMimeType: 'application/json',
           temperature: 0.3
-        }
+        })
       });
 
       res.json(robustParseJson(response.text || ''));

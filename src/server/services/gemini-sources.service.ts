@@ -9,6 +9,10 @@ import { academicSearchService, AcademicPaper } from '../../services/academic-se
 import { apiConfigService } from './api-config.service';
 import { getGeminiClient } from './gemini.service';
 import { robustParseJson } from '../utils/json-repair';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export interface AcademicSourceItem {
   id?: string;
@@ -232,7 +236,7 @@ export class GeminiSourcesService {
     const limit = Math.min(Math.max(request.limit || 8, 1), 15);
     const query = [request.query.trim(), request.discipline?.trim()].filter(Boolean).join(' ');
 
-    const indexedRecords = await academicSearchService.searchAll(query, limit).catch(() => []);
+    const indexedRecords = await academicSearchService.searchAll(query, limit).catch((): AcademicPaper[] => []);
     const indexedSources = indexedRecords.map(mapFreeAcademicRecord);
 
     if (!this.isGeminiConfigured()) {
@@ -262,12 +266,12 @@ export class GeminiSourcesService {
 {"thematicSummary": "...", "suggestedKeywords": ["..."]}`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           tools: [{ googleSearch: {} }],
           temperature: 0.1
-        }
+        })
       });
 
       const groundingChunks = (
@@ -405,13 +409,13 @@ export class GeminiSourcesService {
     try {
       const ai = this.clientFactory();
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: userPrompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           temperature: 0.1
-        }
+        })
       });
 
       const parsed = robustParseJson(response.text || '{}') as {

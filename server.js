@@ -31,7 +31,19 @@ for (const dir of [process.cwd(), '/app']) {
   } catch {}
 }
 
-const PUBLIC_PORT = 3000;
+const parseCliFlag = (flagName) => {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === flagName && args[i + 1]) return args[i + 1];
+    if (arg.startsWith(`${flagName}=`)) return arg.slice(flagName.length + 1);
+  }
+  return '';
+};
+
+const parsedPort = Number(parseCliFlag('--port') || process.env.PORT || 3000);
+const PUBLIC_PORT = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 3000;
+const PUBLIC_HOST = parseCliFlag('--host') || process.env.HOST || '0.0.0.0';
 const NG_PORT = 4200;
 const API_PORT = 4301;
 const STORAGE_ROOT = path.join(process.cwd(), 'local_workspace_data');
@@ -46,8 +58,10 @@ for (const dir of [STORAGE_ROOT, PROJECTS_ROOT, LIBRARY_ROOT]) {
 let ngReady = false;
 let apiReady = false;
 let isShuttingDown = false;
+let childrenStarted = false;
 let ngProc = null;
 let apiProc = null;
+let listenAttempts = 0;
 
 const ngCliPath = './node_modules/@angular/cli/bin/ng.js';
 const tsxCliPath = './node_modules/tsx/dist/cli.mjs';
@@ -55,135 +69,228 @@ const localApiPath = './src/server/local-api.ts';
 const hasAngular = fs.existsSync(ngCliPath) && fs.existsSync('./angular.json');
 const hasLocalApi = fs.existsSync(tsxCliPath) && fs.existsSync(localApiPath);
 
-if (hasAngular) {
-  let checkingNg = false;
-  const checkPort = () => {
-    if (isShuttingDown || ngReady || checkingNg) return;
-    checkingNg = true;
-    const sock = net.createConnection({ port: NG_PORT, host: '127.0.0.1' });
-    sock.setTimeout(1500, () => sock.destroy());
-    sock.on('connect', () => {
-      ngReady = true;
-      checkingNg = false;
-      sock.destroy();
-      console.log(`[Server] Angular dev server is ready on 127.0.0.1:${NG_PORT}`);
-    });
-    sock.on('error', () => {
-      checkingNg = false;
-      sock.destroy();
-      if (!isShuttingDown && !ngReady) setTimeout(checkPort, 1000);
-    });
-  };
-  checkPort();
+const killChildGroup = (proc, signal = 'SIGTERM') => {
+  if (!proc || proc.killed) return;
+  const pid = proc.pid;
+  if (!pid) return;
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    try { proc.kill(signal); } catch {}
+  }
+};
 
-  const startAngular = () => {
-    if (isShuttingDown) return;
-    ngProc = spawn(
-      process.execPath,
-      [
-        '--max-old-space-size=1152',
-        ngCliPath,
-        'serve',
-        '--configuration', 'development',
-        '--port', String(NG_PORT),
-        '--host', '127.0.0.1',
-        '--live-reload=false',
-        '--hmr=false'
-      ],
-      {
-        stdio: 'inherit',
-        env: { ...process.env, NG_CLI_ANALYTICS: 'false' }
+const findStaleInternalPids = () => {
+  const pids = [];
+  try {
+    const entries = fs.readdirSync('/proc', { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !/^\d+$/.test(entry.name)) continue;
+      const pid = Number(entry.name);
+      if (pid <= 1 || pid === process.pid || pid === process.ppid) continue;
+      let cmdline = '';
+      try {
+        cmdline = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ');
+      } catch {
+        continue;
       }
-    );
-
-    ngProc.on('exit', (code) => {
-      ngReady = false;
-      if (!isShuttingDown && code !== 0) {
-        setTimeout(() => {
-          startAngular();
-          checkPort();
-        }, 4000);
+      const isStaleNg =
+        (cmdline.includes('ng.js') || cmdline.includes('ng serve')) &&
+        cmdline.includes(`--port ${NG_PORT}`);
+      const isStaleApi = cmdline.includes('src/server/local-api.ts');
+      if (isStaleNg || isStaleApi) {
+        pids.push(pid);
       }
-    });
-  };
+    }
+  } catch {}
+  return pids;
+};
 
-  startAngular();
-}
+const isPortInUse = (port) => new Promise((resolve) => {
+  const sock = net.createConnection({ port, host: '127.0.0.1' });
+  sock.setTimeout(350, () => { sock.destroy(); resolve(false); });
+  sock.on('connect', () => { sock.destroy(); resolve(true); });
+  sock.on('error', () => { sock.destroy(); resolve(false); });
+});
 
-if (hasLocalApi) {
-  let checkingApi = false;
-  const checkApiPort = () => {
-    if (isShuttingDown || apiReady || checkingApi) return;
-    checkingApi = true;
-    const healthRequest = http.get(`http://127.0.0.1:${API_PORT}/health`, (response) => {
-      let payload = '';
-      response.setEncoding('utf8');
-      response.on('data', chunk => { payload += chunk; });
-      response.on('end', () => {
-        checkingApi = false;
-        try {
-          const health = JSON.parse(payload);
-          apiReady = response.statusCode === 200 && health.service === 'mam-profisor-local-gemini-api' && health.ready === true;
-        } catch {
-          apiReady = false;
-        }
-        if (apiReady) {
-          console.log(`[Server] Local API is ready on 127.0.0.1:${API_PORT}`);
+const cleanupStaleInternalChildrenAndWait = async () => {
+  const stalePids = findStaleInternalPids();
+  for (const pid of stalePids) {
+    try { process.kill(pid, 'SIGTERM'); } catch {}
+  }
+
+  const deadline = Date.now() + 3500;
+  let escalatedKill = false;
+  while (Date.now() < deadline) {
+    const remainingPids = findStaleInternalPids();
+    const [ngOpen, apiOpen] = await Promise.all([isPortInUse(NG_PORT), isPortInUse(API_PORT)]);
+    if (remainingPids.length === 0 && !ngOpen && !apiOpen) return;
+
+    if (!escalatedKill && Date.now() > deadline - 1800) {
+      escalatedKill = true;
+      for (const pid of remainingPids) {
+        try { process.kill(pid, 'SIGKILL'); } catch {}
+      }
+    }
+    await new Promise((r) => setTimeout(r, 120));
+  }
+};
+
+let scheduleNgPortCheck = () => {};
+
+const startChildServices = async () => {
+  if (childrenStarted || isShuttingDown) return;
+  childrenStarted = true;
+  await cleanupStaleInternalChildrenAndWait();
+  if (isShuttingDown) return;
+
+  if (hasAngular) {
+    let checkingNg = false;
+    const checkPort = () => {
+      if (isShuttingDown || ngReady || checkingNg) return;
+      if (!ngProc || ngProc.killed || ngProc.exitCode !== null) return;
+      checkingNg = true;
+      const sock = net.createConnection({ port: NG_PORT, host: '127.0.0.1' });
+      sock.setTimeout(1500, () => sock.destroy());
+      sock.on('connect', () => {
+        checkingNg = false;
+        sock.destroy();
+        if (ngProc && !ngProc.killed && ngProc.exitCode === null) {
+          ngReady = true;
+          console.log(`[Server] Angular dev server is ready on 127.0.0.1:${NG_PORT}`);
         } else if (!isShuttingDown) {
-          setTimeout(checkApiPort, 600);
+          setTimeout(checkPort, 500);
         }
       });
-    });
-    healthRequest.setTimeout(1000, () => {
-      healthRequest.destroy();
-    });
-    healthRequest.on('error', () => {
-      checkingApi = false;
-      apiReady = false;
-      if (!isShuttingDown) setTimeout(checkApiPort, 600);
-    });
-  };
-  checkApiPort();
+      sock.on('error', () => {
+        checkingNg = false;
+        sock.destroy();
+        if (!isShuttingDown && !ngReady) setTimeout(checkPort, 800);
+      });
+    };
+    scheduleNgPortCheck = () => {
+      if (!isShuttingDown && !ngReady) setTimeout(checkPort, 500);
+    };
 
-  const startLocalApi = () => {
-    if (isShuttingDown) return;
-    apiProc = spawn(
-      process.execPath,
-      [tsxCliPath, localApiPath],
-      {
-        stdio: 'inherit',
-        env: { ...process.env, MAM_API_PORT: String(API_PORT) }
-      }
-    );
-    apiProc.on('error', (error) => {
-      apiReady = false;
-      console.error('[Local API] Failed to start the Gemini API process:', error.message);
-    });
-    apiProc.on('exit', (code) => {
-      apiReady = false;
-      if (!isShuttingDown) {
-        console.error(`[Local API] Gemini API process exited (${code ?? 'unknown'}); restarting.`);
-        setTimeout(() => {
-          startLocalApi();
-          checkApiPort();
-        }, 1500);
-      }
-    });
-  };
+    const startAngular = () => {
+      if (isShuttingDown) return;
+      ngProc = spawn(
+        process.execPath,
+        [
+          '--max-old-space-size=1152',
+          ngCliPath,
+          'serve',
+          '--configuration', 'development',
+          '--port', String(NG_PORT),
+          '--host', '127.0.0.1',
+          '--live-reload=false',
+          '--hmr=false'
+        ],
+        {
+          detached: true,
+          stdio: ['ignore', 'inherit', 'inherit'],
+          env: { ...process.env, NG_CLI_ANALYTICS: 'false' }
+        }
+      );
 
-  startLocalApi();
-} else {
-  console.error('[Local API] TypeScript API runner or src/server/local-api.ts is missing; Gemini writing will return 503.');
-}
+      ngProc.on('exit', (code) => {
+        ngReady = false;
+        if (!isShuttingDown && code !== 0) {
+          setTimeout(() => {
+            startAngular();
+            checkPort();
+          }, 2000);
+        }
+      });
+    };
+
+    startAngular();
+    checkPort();
+  }
+
+  if (hasLocalApi) {
+    let checkingApi = false;
+    const checkApiPort = () => {
+      if (isShuttingDown || apiReady || checkingApi) return;
+      checkingApi = true;
+      const healthRequest = http.get(`http://127.0.0.1:${API_PORT}/health`, (response) => {
+        let payload = '';
+        response.setEncoding('utf8');
+        response.on('data', chunk => { payload += chunk; });
+        response.on('end', () => {
+          checkingApi = false;
+          try {
+            const health = JSON.parse(payload);
+            apiReady = response.statusCode === 200 && health.service === 'mam-profisor-local-gemini-api' && health.ready === true;
+          } catch {
+            apiReady = false;
+          }
+          if (apiReady) {
+            console.log(`[Server] Local API is ready on 127.0.0.1:${API_PORT}`);
+          } else if (!isShuttingDown) {
+            setTimeout(checkApiPort, 500);
+          }
+        });
+      });
+      healthRequest.setTimeout(1000, () => {
+        healthRequest.destroy();
+      });
+      healthRequest.on('error', () => {
+        checkingApi = false;
+        apiReady = false;
+        if (!isShuttingDown) setTimeout(checkApiPort, 500);
+      });
+    };
+
+    const startLocalApi = () => {
+      if (isShuttingDown) return;
+      apiProc = spawn(
+        process.execPath,
+        [tsxCliPath, localApiPath],
+        {
+          detached: true,
+          stdio: ['pipe', 'inherit', 'inherit'],
+          env: { ...process.env, MAM_API_PORT: String(API_PORT), MAM_PARENT_GUARD: '1' }
+        }
+      );
+      apiProc.on('error', (error) => {
+        apiReady = false;
+        console.error('[Local API] Failed to start the Gemini API process:', error.message);
+      });
+      apiProc.on('exit', (code) => {
+        apiReady = false;
+        if (!isShuttingDown) {
+          console.error(`[Local API] Gemini API process exited (${code ?? 'unknown'}); restarting.`);
+          setTimeout(() => {
+            startLocalApi();
+            checkApiPort();
+          }, 1500);
+        }
+      });
+    };
+
+    startLocalApi();
+    checkApiPort();
+  } else {
+    console.error('[Local API] TypeScript API runner or src/server/local-api.ts is missing; Gemini writing will return 503.');
+  }
+};
 
 const cleanup = () => {
+  if (isShuttingDown) return;
   isShuttingDown = true;
-  try { ngProc?.kill('SIGTERM'); } catch {}
-  try { apiProc?.kill('SIGTERM'); } catch {}
-  process.exit(0);
+  killChildGroup(ngProc, 'SIGTERM');
+  killChildGroup(apiProc, 'SIGTERM');
+  try { server.close(); } catch {}
+  setTimeout(() => {
+    killChildGroup(ngProc, 'SIGKILL');
+    killChildGroup(apiProc, 'SIGKILL');
+    process.exit(0);
+  }, 250).unref();
 };
 process.on('SIGTERM', cleanup);
 process.on('SIGINT', cleanup);
+process.on('SIGHUP', cleanup);
 
 const server = http.createServer((req, res) => {
   if (req.url && req.url.startsWith('/__mam_ready__')) {
@@ -192,7 +299,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.url && (req.url.startsWith('/api/codebase-pdf') || req.url.startsWith('/mam-professor-codebase.pdf'))) {
+  if (req.url && !req.url.startsWith('/api/codebase-pdf/info') && (req.url.startsWith('/api/codebase-pdf') || req.url.startsWith('/mam-professor-codebase.pdf'))) {
     handleCodebasePdfRequest(req, res);
     return;
   }
@@ -207,31 +314,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (
-    req.url &&
-    (req.url.startsWith('/api/gemini/') ||
-      req.url.startsWith('/api/gemini-sources/') ||
-      req.url.startsWith('/api/ai-tools/') ||
-      req.url.startsWith('/api/external-integrations/') ||
-      req.url.startsWith('/api/rag/') ||
-      req.url.startsWith('/api/generate_embedding') ||
-      req.url.startsWith('/api/generate_chapter') ||
-      req.url.startsWith('/api/simulate_viva') ||
-      req.url.startsWith('/api/elite_academic_assessment') ||
-      req.url.startsWith('/api/harvard_academic_review') ||
-      req.url.startsWith('/api/library') ||
-      req.url.startsWith('/api/multi-agent/') ||
-      req.url.startsWith('/api/platform/') ||
-      req.url.startsWith('/api/writing/') ||
-      req.url.startsWith('/api/usage/') ||
-      req.url.startsWith('/api/workspace') ||
-      req.url.startsWith('/api/plagiarism_check') ||
-      req.url.startsWith('/api/defense-rehearsal') ||
-      req.url.startsWith('/api/doi_resolver') ||
-      req.url.startsWith('/api/isbn_lookup') ||
-      req.url.startsWith('/api/issn_lookup') ||
-      req.url.startsWith('/api/scholarly'))
-  ) {
+  if (req.url && (req.url === '/api' || req.url.startsWith('/api/') || req.url.startsWith('/api?'))) {
     if (!hasLocalApi || !apiReady) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({
@@ -294,6 +377,12 @@ const server = http.createServer((req, res) => {
     );
 
     proxy.on('error', () => {
+      ngReady = false;
+      scheduleNgPortCheck();
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
       res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end('Angular workspace is starting. Retry shortly.');
     });
@@ -385,8 +474,15 @@ const collectAllCodebaseFiles = (rootDir) => {
           walk(fullPath);
         }
       } else if (entry.isFile()) {
+        const lowerName = entry.name.toLowerCase();
+        const isLockfile =
+          lowerName === 'package-lock.json' ||
+          lowerName === 'npm-shrinkwrap.json' ||
+          lowerName.endsWith('-lock.json') ||
+          lowerName.endsWith('.lock') ||
+          lowerName.endsWith('.lockb');
         const ext = path.extname(entry.name).toLowerCase();
-        if (validExts.has(ext) && entry.name !== 'package-lock.json') {
+        if (validExts.has(ext) && !isLockfile) {
           const rel = path.relative(rootDir, fullPath);
           if (!seen.has(rel)) {
             seen.add(rel);
@@ -699,24 +795,25 @@ const handleLocalStorageRequest = (req, res) => {
   });
 };
 
+const listenWithRetry = () => {
+  listenAttempts += 1;
+  server.listen(PUBLIC_PORT, PUBLIC_HOST, () => {
+    console.log(`[Server] Live on port ${PUBLIC_PORT} (${PUBLIC_HOST})`);
+    startChildServices();
+  });
+};
+
 server.on('error', (error) => {
   if (error && error.code === 'EADDRINUSE') {
-    http.get('http://127.0.0.1:3000/__mam_ready__', { timeout: 2000 }, (res) => {
-      if (res.statusCode === 200) {
-        console.log('[Server] Port 3000 already in use by a live Mam Professor instance; skipping duplicate startup.');
-        process.exit(0);
-      }
-      console.error('[Server] Port 3000 is occupied by another process.');
-      process.exit(1);
-    }).on('error', () => {
-      console.error('[Server] Port 3000 is occupied by another process.');
-      process.exit(1);
-    });
+    if (listenAttempts < 8 && !isShuttingDown) {
+      setTimeout(listenWithRetry, 500);
+      return;
+    }
+    console.error(`[Server] Port ${PUBLIC_PORT} is occupied by another process.`);
+    process.exit(1);
     return;
   }
   throw error;
 });
 
-server.listen(PUBLIC_PORT, '0.0.0.0', () => {
-  console.log(`[Server] Live on port ${PUBLIC_PORT}`);
-});
+listenWithRetry();

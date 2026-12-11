@@ -11,7 +11,16 @@ type MainTab = 'library' | 'editor' | 'suite' | 'advanced_research' | 'google_dr
   imports: [MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="mam-sidebar-backdrop" [class.is-open]="mobileNavOpen()" (click)="closeMobileNav()"></div>
+    <div
+      class="mam-sidebar-backdrop"
+      [class.is-open]="mobileNavOpen()"
+      role="button"
+      tabindex="0"
+      aria-label="داخستنی پەڕەی ناڤیگەیشن"
+      (click)="closeMobileNav()"
+      (keydown.enter)="closeMobileNav()"
+      (keydown.space)="$event.preventDefault(); closeMobileNav()"
+      (keydown.escape)="closeMobileNav()"></div>
 
     <aside class="mam-sidebar" [class.is-open]="mobileNavOpen()" aria-label="ناڤیگەیشنی مام پڕۆفیسۆر">
       <div class="mam-brand">

@@ -32,10 +32,10 @@ import { ScholarlyDiagnosticsPanelComponent } from './scholarly-diagnostics-pane
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
                 <h4 class="text-sm font-bold text-rose-300">داگرتنی هەموو کۆدەکانی ئەپ بە فایلی PDF</h4>
-                <span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-500/30 font-mono font-bold">PDF | ٦٤٥ فایل</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-500/30 font-mono font-bold">PDF | {{ codebaseFileCount() !== null ? (codebaseFileCount() + ' فایل') : 'کۆدی تەواو' }}</span>
               </div>
               <p class="text-[11px] text-slate-300 leading-5 mt-0.5">
-                سەرجەم فایلەکان و کۆدەکانی ئەپەکە (٢٠٤٦ لاپەڕە) لە یەک فایلی ستانداردی PDF دابەزێنە.
+                سەرجەم فایلەکان و کۆدەکانی ئەپەکە{{ codebasePageCount() !== null ? ' (' + codebasePageCount() + ' لاپەڕە)' : '' }} لە یەک فایلی ستانداردی PDF دابەزێنە.
               </p>
             </div>
           </div>
@@ -65,10 +65,9 @@ import { ScholarlyDiagnosticsPanelComponent } from './scholarly-diagnostics-pane
             <label for="mam-model-select" class="block text-xs font-bold text-slate-300 mb-1">مۆدێلی ژیریی دەستکرد:</label>
             <select id="mam-model-select" [value]="selectedModel()" (change)="onModelChange($event)"
                     class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">
-              <option value="gemini-2.5-flash">Gemini 2.5 Flash (خێرا و ستاندارد)</option>
-              <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (خێراترین و سووک)</option>
-              <option value="gemini-2.5-pro">Gemini 2.5 Pro (قووڵترین ئاست)</option>
-              <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (ئاستی پێشکەوتوو)</option>
+              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (ستاندارد و قووڵترین)</option>
+              <option value="gemini-3.8-flash">Gemini 3.8 Flash (خێرا و جێگیر + Thinking)</option>
+              <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (خێرا و سووک)</option>
             </select>
           </div>
 
@@ -129,6 +128,8 @@ export class SettingsModalComponent {
   isDownloadingCodebasePdf = input.required<boolean>();
   codebaseDownloadStatus = input.required<string>();
   isProductionMode = input<boolean>(true);
+  codebaseFileCount = input<number | null>(null);
+  codebasePageCount = input<number | null>(null);
 
   selectedModelChange = output<string>();
   downloadCodebasePdf = output<boolean>();

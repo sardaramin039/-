@@ -60,10 +60,14 @@ export class GeminiRequestManagerService {
   }
 
   private loadModelFromStorage(): string {
-    if (typeof window === 'undefined') return 'gemini-2.5-flash';
+    if (typeof window === 'undefined') return 'gemini-4-hydrogen';
     try {
-      return localStorage.getItem('MAM_GEMINI_MODEL') || 'gemini-2.5-flash';
-    } catch { return 'gemini-2.5-flash'; }
+      const saved = (localStorage.getItem('MAM_GEMINI_MODEL') || '').trim();
+      if (!saved || /^(?:models\/)?(?:gemini-1\.|gemini-2\.|gemini-3\.1-pro|gemini-3\.8)/i.test(saved)) {
+        return 'gemini-4-hydrogen';
+      }
+      return saved;
+    } catch { return 'gemini-4-hydrogen'; }
   }
 
   public setPreferredModel(model: string): void {

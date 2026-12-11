@@ -1,5 +1,11 @@
 import { Injectable, signal } from '@angular/core';
 
+export interface LiveTranscriptEntry {
+  id: number;
+  role: 'user' | 'examiner';
+  text: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -10,12 +16,17 @@ export class GeminiLiveClientService {
   private mediaStream: MediaStream | null = null;
   private scriptProcessor: ScriptProcessorNode | null = null;
   private nextStartTime = 0;
+  private nextEntryId = 1;
+  private examinerTurnOpen = false;
+  private userTurnOpen = false;
 
   public isConnected = signal<boolean>(false);
   public isRecording = signal<boolean>(false);
   public isModelSpeaking = signal<boolean>(false);
   public lastTranscript = signal<string>('');
   public lastError = signal<string | null>(null);
+  public activeContextPrompt = signal<string>('');
+  public transcriptLog = signal<LiveTranscriptEntry[]>([]);
 
   /**
    * Connect to the server-side Live API WebSocket gateway (/api/live)
@@ -36,6 +47,10 @@ export class GeminiLiveClientService {
 
         this.ws.onopen = () => {
           this.isConnected.set(true);
+          const ctx = this.activeContextPrompt().trim();
+          if (ctx && this.ws?.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify({ context: { systemInstruction: ctx } }));
+          }
           if (!settled) {
             settled = true;
             resolve();
@@ -58,9 +73,19 @@ export class GeminiLiveClientService {
             }
             if (data.interrupted) {
               this.stopAudioPlayback();
+              this.examinerTurnOpen = false;
+            }
+            if (data.inputTranscript) {
+              this.appendTranscriptChunk('user', String(data.inputTranscript));
             }
             if (data.transcript || data.outputTranscript) {
-              this.lastTranscript.set(data.transcript || data.outputTranscript);
+              const chunk = String(data.transcript || data.outputTranscript);
+              this.lastTranscript.set(chunk);
+              this.appendTranscriptChunk('examiner', chunk);
+            }
+            if (data.turnComplete) {
+              this.examinerTurnOpen = false;
+              this.userTurnOpen = false;
             }
           } catch (e) {
             console.warn('Error parsing Live API websocket message:', e);
@@ -153,12 +178,35 @@ export class GeminiLiveClientService {
   }
 
   /**
+   * Push updated thesis context / examiner persona to the Live API session
+   */
+  public sendContextUpdate(systemInstruction: string): void {
+    const clean = (systemInstruction || '').trim().slice(0, 14_000);
+    this.activeContextPrompt.set(clean);
+    if (clean && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ context: { systemInstruction: clean } }));
+    }
+  }
+
+  /**
    * Send real-time text input to the active Live API session
    */
   public sendText(text: string): void {
+    const clean = (text || '').trim();
+    if (!clean) return;
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ text }));
+      this.ws.send(JSON.stringify({ text: clean }));
+      this.userTurnOpen = false;
+      this.appendTranscriptChunk('user', clean);
+      this.userTurnOpen = false;
     }
+  }
+
+  public clearTranscript(): void {
+    this.transcriptLog.set([]);
+    this.lastTranscript.set('');
+    this.examinerTurnOpen = false;
+    this.userTurnOpen = false;
   }
 
   /**
@@ -167,11 +215,34 @@ export class GeminiLiveClientService {
   public disconnect(): void {
     this.stopRecording();
     this.stopAudioPlayback();
+    this.examinerTurnOpen = false;
+    this.userTurnOpen = false;
     if (this.ws) {
       this.ws.close();
       this.ws = null;
     }
     this.isConnected.set(false);
+  }
+
+  private appendTranscriptChunk(role: 'user' | 'examiner', rawText: string): void {
+    const text = rawText.trim();
+    if (!text) return;
+    const isTurnOpen = role === 'examiner' ? this.examinerTurnOpen : this.userTurnOpen;
+    this.transcriptLog.update((entries) => {
+      const last = entries[entries.length - 1];
+      if (isTurnOpen && last && last.role === role) {
+        const joined = `${last.text} ${text}`.replace(/\s+/g, ' ').trim();
+        return [...entries.slice(0, -1), { ...last, text: joined }];
+      }
+      return [...entries.slice(-39), { id: this.nextEntryId++, role, text }];
+    });
+    if (role === 'examiner') {
+      this.examinerTurnOpen = true;
+      this.userTurnOpen = false;
+    } else {
+      this.userTurnOpen = true;
+      this.examinerTurnOpen = false;
+    }
   }
 
   /**

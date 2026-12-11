@@ -1,3 +1,8 @@
+import {
+  DEFAULT_GEMINI_FALLBACK_MODEL,
+  DEFAULT_GEMINI_PRIMARY_MODEL
+} from '../../lib/gemini/gemini-model-config.helper';
+
 export type TaskComplexity = 'fast' | 'reasoning' | 'long_context' | 'embedding';
 
 export interface ModelRoutingConfig {
@@ -16,19 +21,19 @@ export class AiModelRouterService {
     if (taskType === 'reasoning') {
       return {
         taskType: 'reasoning',
-        selectedModelName: 'gemini-2.5-flash',
+        selectedModelName: DEFAULT_GEMINI_PRIMARY_MODEL,
         thinkingBudgetTokens: 2048,
         temperature: 0.2,
-        kurdishReason: 'کەڵک وەرگرتن لە مۆدێلی فرەمۆدێلی پێشەنگی شیکاریی زانستی و لۆژیکی قووڵ (Gemini 2.5 Flash).'
+        kurdishReason: 'کەڵک وەرگرتن لە مۆدێلی فرەمۆدێلی پێشەنگی شیکاریی زانستی و لۆژیکی قووڵ (Gemini 4 Hydrogen).'
       };
     }
 
     if (taskType === 'long_context' || textLength > 15000) {
       return {
         taskType: 'long_context',
-        selectedModelName: 'gemini-2.5-flash',
+        selectedModelName: DEFAULT_GEMINI_PRIMARY_MODEL,
         temperature: 0.1,
-        kurdishReason: 'کەڵک وەرگرتن لە پەنجەرەی پێشکەوتووی ملیۆن تۆکێنی Gemini 2.5 Flash بۆ بەڵگەنامە گەورەکان.'
+        kurdishReason: 'کەڵک وەرگرتن لە پەنجەرەی پێشکەوتووی Gemini 4 Hydrogen بۆ بەڵگەنامە گەورەکان.'
       };
     }
 
@@ -43,9 +48,9 @@ export class AiModelRouterService {
 
     return {
       taskType: 'fast',
-      selectedModelName: 'gemini-2.5-flash',
+      selectedModelName: DEFAULT_GEMINI_FALLBACK_MODEL,
       temperature: 0.3,
-      kurdishReason: 'کەڵک وەرگرتن لە پێشەنگترین و خێراترین مۆدێلی وەڵامدانەوە (Gemini 2.5 Flash).'
+      kurdishReason: 'کەڵک وەرگرتن لە خێراترین مۆدێلی وەڵامدانەوە (Gemini 3.1 Flash Lite).'
     };
   }
 }

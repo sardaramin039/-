@@ -15,6 +15,7 @@ import { AcademicHedgingStanceService } from './academic-hedging-stance.service'
 import { SourceVerificationEngine } from '../helpers/source-verification-engine';
 import { POLYPHONIC_SYNTHESIS_DIRECTIVES } from '../helpers/polyphonic-synthesis.helper';
 import { buildTerminologyLockPromptContext } from '../helpers/terminology-consistency-checker';
+import { auditAndFixSoraniSpellingAndGrammar } from '../../lib/gemini/kurdish-orthography.helper';
 
 import { BranchWritingEngineService } from './branch-writing-engine.service';
 
@@ -395,7 +396,13 @@ export class AppTemplateBridgeWritingService extends AppTemplateBridgeStateServi
     textarea.selectionStart = textarea.selectionEnd = s + ins.length;
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   }
-  applySoranispellFixInViewedChapter() {}
+  applySoranispellFixInViewedChapter() {
+    const activeId = this.editorService.activeChapterId();
+    const target = this.editorService.chapters().find(c => c.id === activeId) || this.editorService.chapters()[0];
+    if (!target?.content) return;
+    const res = auditAndFixSoraniSpellingAndGrammar(target.content);
+    if (res.text !== target.content) this.editorService.updateChapterContent(target.id, res.text, 'چاکسازیی ڕێنووس و ڕێزمانی سۆرانی');
+  }
   encryptChapterInVault(_c: any, _pwd: any) {}
   decryptChapterInVault(_c: any, _pwd: any) {}
   createManualSnapshot(c: any) {

@@ -2,10 +2,12 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { validateRequest } from '../middleware/validate.middleware';
 import { AuthRequest, requireAuth } from '../middleware/auth';
-import { academicSearchService } from '../services/academic-search.service';
+import { academicSearchService, AcademicPaper } from '../services/academic-search.service';
+import { mergeAndRankAcademicPapers } from '../services/academic-books-theses.helper';
 import { vectorStoreService } from '../services/vector-store.service';
 import { runAll40ArchivesDiagnostics } from '../server/services/archive-diagnostics.service';
 import { KURDISH_UNIVERSITY_JOURNALS, searchKurdishUniversityJournals } from '../server/services/kurdish-academic-journals.service';
+import { enrichDiscoverySourcesWithOpenAccessExcerpts } from '../server/services/scholarly-excerpt-enrichment.service';
 
 export const academicRouter = Router();
 
@@ -32,6 +34,20 @@ const vectorIndexSchema = z.object({
   }).strict(),
 });
 
+const enrichExcerptsSchema = z.object({
+  body: z.object({
+    topic: z.string().trim().min(2).max(500),
+    sources: z.array(z.object({
+      id: z.string().trim().min(1).max(120),
+      title: z.string().trim().min(2).max(500),
+      doi: z.string().trim().max(200).optional(),
+      url: z.string().trim().max(500).optional(),
+      openAlexId: z.string().trim().max(120).optional(),
+      provider: z.string().trim().max(60).optional(),
+    })).min(1).max(8),
+  }).strict(),
+});
+
 // گەڕانی فرە-ناوەندی لەناو هەموو داتابەیسە جیهانییەکان بە Zod Validation
 academicRouter.get(
   '/search',
@@ -41,14 +57,21 @@ academicRouter.get(
       const query = (req.query['q'] as string) || '';
       const limit = parseInt((req.query['limit'] as string) || '10', 10);
 
-      const [openAlexResults, crossrefResults] = await Promise.all([
+      const [openAlexResults, crossrefResults, booksThesesResults] = await Promise.all([
         academicSearchService.searchOpenAlex(query, limit),
         academicSearchService.searchCrossRef(query, limit),
+        typeof academicSearchService.searchBooksAndTheses === 'function'
+          ? academicSearchService.searchBooksAndTheses(query, Math.min(limit, 8)).catch((): AcademicPaper[] => [])
+          : Promise.resolve<AcademicPaper[]>([]),
       ]);
-      const extraBooks = openAlexResults.length === 0
-        ? await academicSearchService.searchOpenLibrary(query, Math.min(limit, 5))
+      const extraBooks = openAlexResults.length === 0 && booksThesesResults.length === 0 && typeof academicSearchService.searchOpenLibrary === 'function'
+        ? await academicSearchService.searchOpenLibrary(query, Math.min(limit, 5)).catch((): AcademicPaper[] => [])
         : [];
-      const merged = [...openAlexResults, ...crossrefResults, ...extraBooks];
+      const merged = mergeAndRankAcademicPapers(
+        [...booksThesesResults, ...openAlexResults, ...crossrefResults, ...extraBooks],
+        query,
+        Math.max(limit * 2, 16)
+      );
 
       res.json({
         success: true,
@@ -56,6 +79,22 @@ academicRouter.get(
         count: merged.length,
         results: merged,
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// گەڕانی تایبەتمەند بە کتێبە ئەکادیمییەکان، تێزەکانی دکتۆرا و نامەکانی ماستەر
+academicRouter.get(
+  '/books-theses',
+  validateRequest(searchSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const query = (req.query['q'] as string) || '';
+      const limit = parseInt((req.query['limit'] as string) || '8', 10);
+      const results = await academicSearchService.searchBooksAndTheses(query, limit);
+      res.json({ success: true, query, count: results.length, results });
     } catch (error) {
       next(error);
     }
@@ -204,6 +243,23 @@ academicRouter.get(
 );
 
 // پشکنینی دۆخی تەندروستی و بەردەستبوونی APIـە ئەکادیمییەکان (Crossref, OpenAlex, Google Books)
+academicRouter.post(
+  '/enrich-excerpts',
+  validateRequest(enrichExcerptsSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { topic, sources } = req.body as {
+        topic: string;
+        sources: Array<{ id: string; title: string; doi?: string; url?: string; openAlexId?: string; provider?: string }>;
+      };
+      const enriched = await enrichDiscoverySourcesWithOpenAccessExcerpts(topic, sources);
+      res.json({ success: true, count: enriched.filter((e) => e.isOpenAccessFullText).length, enriched });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 academicRouter.get(
   '/apis-health',
   async (req: Request, res: Response, next: NextFunction) => {

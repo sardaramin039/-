@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseDotenv } from 'dotenv';
+import { geminiKeyRotator, type KeyRotationStatus } from './gemini-key-rotator';
 
 export type AiProvider = 'gemini';
 
@@ -29,8 +30,32 @@ export function parseKeyPool(raw?: string | string[]): string[] {
   )).slice(0, 60);
 }
 
+const NUMBERED_GEMINI_ENV_PATTERN = /^(?:GEMINI_API_KEY|MAM_GEMINI_API_KEY)_(\d+)$/i;
+
+export function collectOrderedEnvKeys(envMap: Record<string, string | undefined>): string[] {
+  const orderedValues: string[] = [];
+  if (envMap['GEMINI_API_KEY']) orderedValues.push(envMap['GEMINI_API_KEY']);
+  if (envMap['GEMINI_API_KEYS']) orderedValues.push(envMap['GEMINI_API_KEYS']);
+  if (envMap['MAM_GEMINI_API_KEYS']) orderedValues.push(envMap['MAM_GEMINI_API_KEYS']);
+
+  const numberedEntries = Object.entries(envMap)
+    .map(([name, value]) => {
+      const match = name.match(NUMBERED_GEMINI_ENV_PATTERN);
+      if (!match || !value) return null;
+      const priority = name.toUpperCase().startsWith('GEMINI_API_KEY_') ? 0 : 1;
+      return { num: Number(match[1]), priority, value };
+    })
+    .filter((entry): entry is { num: number; priority: number; value: string } => entry !== null)
+    .sort((a, b) => (a.num !== b.num ? a.num - b.num : a.priority - b.priority));
+
+  for (const entry of numberedEntries) {
+    orderedValues.push(entry.value);
+  }
+  return parseKeyPool(orderedValues);
+}
+
 export function refreshGeminiEnvironment(): string[] {
-  const fileValues: string[] = [];
+  const fileOrderedKeys: string[] = [];
   const envPaths = Array.from(new Set([
     path.join(process.cwd(), '.env'),
     path.join(path.dirname(process.cwd()), '.env')
@@ -39,19 +64,17 @@ export function refreshGeminiEnvironment(): string[] {
   for (const envPath of envPaths) {
     try {
       const parsed = parseDotenv(fs.readFileSync(envPath));
-      fileValues.push(parsed['GEMINI_API_KEY'] || '', parsed['MAM_GEMINI_API_KEYS'] || '');
+      fileOrderedKeys.push(...collectOrderedEnvKeys(parsed));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
   }
 
-  const envKeys = parseKeyPool([
-    process.env['GEMINI_API_KEY'],
-    process.env['MAM_GEMINI_API_KEYS'],
-    ...fileValues
-  ]);
-  if (envKeys.length > 0) {
-    process.env['GEMINI_API_KEY'] = envKeys.join(',');
+  const processOrderedKeys = collectOrderedEnvKeys(process.env as Record<string, string | undefined>);
+  const envKeys = parseKeyPool([...processOrderedKeys, ...fileOrderedKeys]);
+
+  if (envKeys.length > 0 && !process.env['GEMINI_API_KEY']) {
+    process.env['GEMINI_API_KEY'] = envKeys[0];
   }
   return envKeys;
 }
@@ -74,7 +97,12 @@ class ApiConfigService {
     }
     this.runtimeGeminiApiKeys = keys;
     this.geminiApiKeys = [...keys];
+    geminiKeyRotator.reset(keys);
     return [...keys];
+  }
+
+  public getRotationStatus(): KeyRotationStatus {
+    return geminiKeyRotator.getStatus(this.getApiKeys());
   }
 
   private maskKey(key?: string): string {
@@ -89,7 +117,7 @@ class ApiConfigService {
   };
 
   private readonly DEFAULT_SUPPORTED_MODELS: Record<AiProvider, string[]> = {
-    gemini: ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']
+    gemini: ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite']
   };
 
   private getConfiguredModels(provider: AiProvider): string[] {
@@ -130,7 +158,7 @@ class ApiConfigService {
   }
 
   public getApiKey(_provider: AiProvider = 'gemini'): string | undefined {
-    return this.getApiKeys()[0];
+    return geminiKeyRotator.acquireSequentialKey(this.getApiKeys())?.key;
   }
 
   public validateProvider(_provider: AiProvider = 'gemini'): void {

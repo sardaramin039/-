@@ -99,7 +99,8 @@ def escape_pdf(text):
 def get_source_files(root_dir):
     valid_exts = {'.ts', '.html', '.css', '.json', '.mjs', '.js', '.md', '.sql'}
     ignored_dirs = {'node_modules', '.git', '.angular', 'dist', 'coverage', '.cache', 'tmp', 'public'}
-    
+    ignored_files = {'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lockb'}
+
     # Core architectural priority files
     priority = [
         'package.json',
@@ -116,22 +117,30 @@ def get_source_files(root_dir):
         'src/app/app.routes.ts',
         'src/app/app.config.ts'
     ]
-    
+
     files = []
     for pf in priority:
         if os.path.isfile(os.path.join(root_dir, pf)):
             files.append(pf)
-            
+
     discovered = []
     for dirpath, dirnames, filenames in os.walk(root_dir):
         dirnames[:] = [d for d in dirnames if d not in ignored_dirs and not d.startswith('.')]
         for f in sorted(filenames):
+            lower_name = f.lower()
+            if (
+                lower_name in ignored_files
+                or lower_name.endswith('-lock.json')
+                or lower_name.endswith('.lock')
+                or lower_name.endswith('.lockb')
+            ):
+                continue
             ext = os.path.splitext(f)[1].lower()
             if ext in valid_exts:
                 rel = os.path.relpath(os.path.join(dirpath, f), root_dir)
                 if rel not in files and not rel.startswith('dist') and not rel.startswith('.angular'):
                     discovered.append(rel)
-                    
+
     discovered.sort()
     files.extend(discovered)
     return files

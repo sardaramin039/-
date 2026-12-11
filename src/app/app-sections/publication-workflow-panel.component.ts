@@ -302,7 +302,7 @@ export class AppPublicationWorkflowPanelComponent extends AppTemplateSectionBase
   }
 
   private resubmitChapters(): Array<{ id: string; title: string; order: number; content: string; citationIds: string[] }> {
-    return this.chapters().map((chapter, index) => ({
+    return this.chapters().map((chapter, index): { id: string; title: string; order: number; content: string; citationIds: string[] } => ({
       id: `CH-${chapter.id}`,
       title: chapter.title,
       order: index + 1,

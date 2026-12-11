@@ -16,6 +16,11 @@ import {
 import { resolveDoi, lookupIsbn, lookupIssn } from '../../helpers/extended-academic-tools';
 import { robustParseJson } from '../utils/json-repair';
 import { academicSearchService } from '../../services/academic-search.service';
+import {
+  DEFAULT_GEMINI_FALLBACK_MODEL,
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 const semanticSearchSchema = z.object({
   title: z.string().trim().max(500).optional(),
@@ -88,9 +93,9 @@ export function createAcademicSearchIntegrationsRouter(
       if (containsKurdish) {
         try {
           const translationResponse = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
+            model: DEFAULT_GEMINI_FALLBACK_MODEL,
             contents: `Translate this Kurdish academic concept into a brief English search query: "${searchQuery}"`,
-            config: { temperature: 0.1 }
+            config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_FALLBACK_MODEL, { temperature: 0.1 })
           });
           const translated = translationResponse.text?.trim().replace(/["'.]/g, '');
           if (translated && translated.length > 2) englishQuery = translated.slice(0, 2000);
@@ -141,13 +146,13 @@ ${JSON.stringify(s2Results)}
 تەنها تۆمارەکانی سەرەوە بۆ پۆلێنکردن بەکاربهێنە.`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           temperature: 0.2
-        }
+        })
       });
 
       const modelResult = robustParseJson(response.text || '{}');

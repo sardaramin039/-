@@ -175,9 +175,11 @@ export async function streamSubsectionViaSse(
   payload: Record<string, unknown>,
   onProgress: (liveMarkdown: string, liveWordCount: number, statusStep?: string) => void
 ): Promise<{ result: StreamedSubWriterResult | null; bibliography: string; error: string | null }> {
-  let result: StreamedSubWriterResult | null = null;
-  let bibliography = '';
-  let error: string | null = null;
+  const state: { result: StreamedSubWriterResult | null; bibliography: string; error: string | null } = {
+    result: null,
+    bibliography: '',
+    error: null
+  };
 
   try {
     const streamResp = await fetch(url, {
@@ -190,15 +192,15 @@ export async function streamSubsectionViaSse(
       const responseText = await streamResp.text();
       try {
         const parsed = JSON.parse(responseText) as { error?: string; code?: string };
-        error = parsed.error || parsed.code || `داواکاریی نووسین بە کۆدی ${streamResp.status} ڕەتکرایەوە.`;
+        state.error = parsed.error || parsed.code || `داواکاریی نووسین بە کۆدی ${streamResp.status} ڕەتکرایەوە.`;
       } catch {
-        error = responseText.slice(0, 240) || `داواکاریی نووسین بە کۆدی ${streamResp.status} ڕەتکرایەوە.`;
+        state.error = responseText.slice(0, 240) || `داواکاریی نووسین بە کۆدی ${streamResp.status} ڕەتکرایەوە.`;
       }
-      return { result, bibliography, error };
+      return state;
     }
 
     if (!streamResp.body) {
-      return { result, bibliography, error: 'سێرڤەری نووسین پەخشی دەق نەکرد.' };
+      return { ...state, error: 'سێرڤەری نووسین پەخشی دەق نەکرد.' };
     }
 
     const reader = streamResp.body.getReader();
@@ -226,20 +228,20 @@ export async function streamSubsectionViaSse(
             ? parsed.delta
             : parsed.result?.fullSubSectionMarkdown || '';
           if (typeof completedText === 'string' && completedText.trim()) {
-            result = {
+            state.result = {
               academicContentMarkdown: completedText.trim(),
               closingParagraph: parsed.result?.lastParagraph || '',
               executiveSummaryForNext: (parsed.result?.keyFindings || []).join(' | '),
               suggestedCitations: [],
               evidenceReport: parsed.evidenceReport || parsed.result?.evidenceReport
             };
-            if (parsed.bibliography) bibliography = parsed.bibliography;
+            if (parsed.bibliography) state.bibliography = parsed.bibliography;
           }
         } else if (parsed.error) {
-          error = parsed.error;
+          state.error = parsed.error;
         }
       } catch (parseError) {
-        error = parseError instanceof Error
+        state.error = parseError instanceof Error
           ? `وەڵامی پەخشی سێرڤەر نەخوێندرایەوە: ${parseError.message}`
           : 'وەڵامی پەخشی سێرڤەر نەخوێندرایەوە.';
       }
@@ -256,14 +258,14 @@ export async function streamSubsectionViaSse(
     sseBuf += decoder.decode();
     if (sseBuf.trim()) processSseFrame(sseBuf);
 
-    if (!result?.academicContentMarkdown && !error) {
-      error = 'پەخشی نووسین بەبێ وەڵامی تەواو کۆتایی هات؛ هەوڵی نووسینی ڕاستەوخۆ دەدرێت.';
+    if (!state.result?.academicContentMarkdown && !state.error) {
+      state.error = 'پەخشی نووسین بەبێ وەڵامی تەواو کۆتایی هات؛ هەوڵی نووسینی ڕاستەوخۆ دەدرێت.';
     }
   } catch (streamErr: unknown) {
-    error = streamErr instanceof Error ? streamErr.message : 'پەیوەندی بە سێرڤەری نووسین سەرکەوتوو نەبوو.';
+    state.error = streamErr instanceof Error ? streamErr.message : 'پەیوەندی بە سێرڤەری نووسین سەرکەوتوو نەبوو.';
   }
 
-  return { result, bibliography, error };
+  return state;
 }
 
 export function buildSubBranchWritingPrompt(

@@ -202,7 +202,7 @@ export class VectorStoreService {
 
     for (let index = 0; index < chunks.length; index += 1) {
       const chunk = chunks[index];
-      const embedding = await generateEmbedding(`${doc.title}\n\n${chunk}`).catch(error => {
+      const embedding = await generateEmbedding(`${doc.title}\n\n${chunk}`).catch((error): number[] => {
         console.warn(`[VectorStore embedding unavailable for chunk ${index + 1}/${chunks.length}]:`, (error as Error)?.message || error);
         return [];
       });
@@ -324,7 +324,7 @@ export class VectorStoreService {
         .orderBy(sql`${lexical} DESC`)
         .limit(limit);
 
-      return rows.map(row => {
+      return rows.map((row): VectorDocument => {
         const metadata = parseMetadata(row.metadata);
         return {
           id: String(row.id),
@@ -399,7 +399,7 @@ export class VectorStoreService {
 
     return this.inMemoryDocs
       .filter(doc => doc.userId === userId && (!documentId || doc.documentId === documentId))
-      .map(doc => ({
+      .map((doc): VectorDocument => ({
         ...doc,
         score: lexicalScore(normalizedQuery, `${doc.title} ${doc.content}`),
         similarity: undefined

@@ -8,7 +8,7 @@ const sampleParts = [
   {
     id: 1,
     title: 'بەشی یەکەم: چوارچێوەی تیۆری و بنەماکان (100% & #1)',
-    content: '# پێشەکی\n\n## چەمکی سەرەکی\nتوێژینەوەکە شیکاریی قووڵی **گوتاری زانستی** دەکات بە ڕێژەی 95% و هێمای $ و _.\n\n### وردەکاریی مەنهەجی\nپێوەرەکان بە وردی پشتڕاستکراون.',
+    content: '# پێشەکی\n\n## چەمکی سەرەکی\nتوێژینەوەکە شیکاریی قووڵی **گوتاری زانستی** دەکات بە ڕێژەی 95% و هێمای $ و _ [1].\n\n### وردەکاریی مەنهەجی\nپێوەرەکان بە وردی پشتڕاستکراون.',
     wordCount: 500,
     sourcesLedger: [
       '1. Dr. Soran Karim (2024). "Kurdish Academic Discourse & Methodology". Journal of Kurdish Studies. 10.1016/j.lingua.2024.103098',
@@ -18,7 +18,7 @@ const sampleParts = [
   {
     id: 2,
     title: 'بەشی دووەم: شیکاریی مەیدانی',
-    content: 'ئەنجامەکان دەریدەخەن کە ڕەسەنایەتیی زمانەوانی پەیوەندییەکی ڕاستەوخۆی بە یەکگرتوویی زاراوەکانەوە هەیە.',
+    content: 'ئەنجامەکان دەریدەخەن کە ڕەسەنایەتیی زمانەوانی پەیوەندییەکی ڕاستەوخۆی بە یەکگرتوویی زاراوەکانەوە هەیە [2].',
     wordCount: 450,
     sourcesLedger: [
       '1. Dr. Soran Karim (2024). "Kurdish Academic Discourse & Methodology". Journal of Kurdish Studies. 10.1016/j.lingua.2024.103098',
@@ -124,8 +124,8 @@ test('AcademicPublishingExportService readiness audit flags incomplete/dirty man
     }
   ]);
   assert.equal(cleanReport.readyForSubmission, true);
-  assert.equal(cleanReport.passedCount, 6);
-  assert.equal(cleanReport.totalChecks, 6);
+  assert.equal(cleanReport.passedCount, 7);
+  assert.equal(cleanReport.totalChecks, 7);
   assert.equal(cleanReport.uniqueSourcesCount, 3);
   assert.equal(cleanReport.lockedTermsCount, 1);
 });

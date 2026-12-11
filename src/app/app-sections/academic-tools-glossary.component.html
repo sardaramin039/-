@@ -218,7 +218,12 @@
                 <!-- Nodes -->
                 @for (node of glossaryConceptMap().nodes; track node.id) {
                   <g 
+                    role="button"
+                    tabindex="0"
+                    [attr.aria-label]="node.kurdish + ' (' + node.english + ')'"
                     (click)="glossaryActiveNode.set(node.english); glossarySearchQuery.set(node.kurdish)" 
+                    (keydown.enter)="glossaryActiveNode.set(node.english); glossarySearchQuery.set(node.kurdish)"
+                    (keydown.space)="$event.preventDefault(); glossaryActiveNode.set(node.english); glossarySearchQuery.set(node.kurdish)"
                     class="cursor-pointer transition-transform duration-200 hover:scale-105"
                     [attr.transform]="'translate(0, 0)'">
                     

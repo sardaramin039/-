@@ -1,4 +1,8 @@
 import { GoogleGenAI } from '@google/genai';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export interface ScholarlyProseResult {
   refinedText: string;
@@ -33,8 +37,9 @@ function countOccurrences(text: string, fragment: string): number {
 
 function extractCitationFragments(text: string): string[] {
   const matches = [
-    ...(text.match(/\[[0-9]+(?:\s*[,;]\s*[0-9]+)*\]/g) || []),
-    ...(text.match(/\([^()\n]{1,120}\b(?:19|20)\d{2}[a-z]?\)/g) || [])
+    ...(text.match(/\[[0-9٠-٩۰-۹]+(?:\s*[,،;–-]\s*[0-9٠-٩۰-۹]+)*\]/gu) || []),
+    ...(text.match(/\{\{CITE:[^{}\n]+\}\}/giu) || []),
+    ...(text.match(/\([^()\n]{1,120}(?<![0-9٠-٩۰-۹])(?:(?:19|20)[0-9]{2}|(?:١٩|٢٠)[٠-٩]{2})[a-z]?(?![0-9٠-٩۰-۹])\)/giu) || [])
   ];
   return Array.from(new Set(matches.map(item => item.trim()).filter(Boolean)));
 }
@@ -134,9 +139,12 @@ ${input}`;
 
     try {
       const response = await getGeminiClient().models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: { responseMimeType: 'application/json', temperature: 0.55 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+          responseMimeType: 'application/json',
+          temperature: 0.3
+        })
       });
       const parsed = JSON.parse(response.text || '{}');
       const candidate = typeof parsed.refinedText === 'string' && parsed.refinedText.trim()

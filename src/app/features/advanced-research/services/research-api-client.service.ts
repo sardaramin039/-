@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, of, from, throwError, firstValueFrom } from 'rxjs';
 import { GeminiRequestManagerService } from '../../../services/gemini-request-manager.service';
 import { AcademicStoreService } from '../../../services/academic-store.service';
+import { ExportGateResponse } from '../../../services/export-contract.service';
 import {
   AcademicSourceItem, FactCheckResult, MultiAgentResponse, PeerReviewReport,
   PlagiarismAnalysisReport, CitationValidationReport, OcrExtractionResult,
@@ -247,7 +248,7 @@ export class ResearchApiClientService {
     return this.notConfigured('getWorkspace');
   }
 
-  requestExportGate(_documentText: string, _sources: Array<Record<string, unknown>>): Observable<unknown> {
+  requestExportGate(_documentText: string, _sources: Array<Record<string, unknown>>): Observable<ExportGateResponse> {
     return this.notConfigured('requestExportGate');
   }
 

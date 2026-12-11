@@ -44,15 +44,17 @@ export class FootnoteRenumberingService {
       const { body, fnHeader, fnSection, trailingSection } = this.splitChapterFootnotes(part.content);
       const oldToNew = new Map<number, number>();
       const remappedBody = body.replace(
-        /(\[([٠-٩۰-۹\d]{1,3})\])|(<sup>\(([٠-٩۰-۹\d]{1,3})\)<\/sup>)/g,
-        (fullMatch, bracketFull, bracketNum, supFull, supNum) => {
-          const oldNum = this.toWesternNumber(bracketNum || supNum || '');
+        /(\[([٠-٩۰-۹\d]{1,3})\])|(<sup>\(([٠-٩۰-۹\d]{1,3})\)<\/sup>)|\)([٠-٩۰-۹\d]{1,3})(?=[\s.,،؛:!؟«»\n]|$)/g,
+        (fullMatch, bracketFull, bracketNum, supFull, supNum, bareAfterParenNum) => {
+          const oldNum = this.toWesternNumber(bracketNum || supNum || bareAfterParenNum || '');
           if (oldNum <= 0) return fullMatch;
           runningCounter += 1;
           const newNum = runningCounter;
           if (!oldToNew.has(oldNum)) oldToNew.set(oldNum, newNum);
           const kuNum = this.toKurdishDigits(newNum);
-          return supFull ? `<sup>(${kuNum})</sup>` : `[${kuNum}]`;
+          if (supFull) return `<sup>(${kuNum})</sup>`;
+          if (bareAfterParenNum) return `)${kuNum}`;
+          return `[${kuNum}]`;
         }
       );
 

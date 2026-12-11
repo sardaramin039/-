@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mam-library-shell-v1';
+const CACHE_NAME = 'mam-library-shell-v2';
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -31,27 +31,36 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Strictly bypass all API endpoints and cross-origin auth/API traffic
+  // Strictly bypass API endpoints, Vite dev endpoints, and cross-origin traffic
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname === '/api') return;
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/api' ||
+    url.pathname.startsWith('/@') ||
+    url.pathname === '/sw.js'
+  ) {
+    return;
+  }
 
-  if (request.mode === 'navigate') {
+  // Network-first for HTML navigations, JS scripts, and CSS styles so updates appear immediately
+  if (request.mode === 'navigate' || request.destination === 'script' || request.destination === 'style') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
-          if (response && response.ok) {
+          if (response && response.ok && response.type === 'basic') {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => undefined);
+            const cacheKey = request.mode === 'navigate' ? '/' : request;
+            caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy)).catch(() => undefined);
           }
           return response;
         })
-        .catch(() => caches.match('/') || caches.match(request))
+        .catch(() => caches.match(request).then((hit) => hit || (request.mode === 'navigate' ? caches.match('/') : undefined)))
     );
     return;
   }
 
-  const staticDestinations = new Set(['script', 'style', 'image', 'font', 'manifest']);
-  if (!staticDestinations.has(request.destination)) return;
+  const mediaDestinations = new Set(['image', 'font', 'manifest']);
+  if (!mediaDestinations.has(request.destination)) return;
 
   event.respondWith(
     caches.match(request).then((cached) => {

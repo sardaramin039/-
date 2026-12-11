@@ -33,8 +33,8 @@ export class KurdishWordCounter {
   // Title / Heading patterns in Markdown (# Title, ## Heading, etc.)
   private static readonly HEADING_REGEX = /^#{1,6}\s+[^\n]+/gm;
 
-  // In-text citation keys e.g. (ئەحمەد، ٢٠٢٠: ٤٥) or [١]
-  private static readonly CITATION_KEY_REGEX = /\((?:[\u0600-\u06FFa-zA-Z\s.-]+?)[،,]\s*(?:\d{4}|[\u0660-\u0669]{4}|n\.d\.)(?:[:\s]+[\u0660-\u0669\d-]+)?\)|\[[\u0660-\u0669\d]+\]/g;
+  // In-text citation keys e.g. (ئەحمەد، ٢٠٢٠: ٤٥), [١], or (دارا دوو داری دیت)١
+  private static readonly CITATION_KEY_REGEX = /\((?:[\u0600-\u06FFa-zA-Z\s.-]+?)[،,]\s*(?:\d{4}|[\u0660-\u0669]{4}|n\.d\.)(?:[:\s]+[\u0660-\u0669\d-]+)?\)|\[[\u0660-\u0669\d]+\]|(?<=\))[٠-٩۰-۹\d]{1,3}(?=[\s.,،؛:!؟«»\n]|$)/g;
 
   /**
    * Normalizes text for consistent academic word counting

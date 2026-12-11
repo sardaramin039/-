@@ -22,6 +22,10 @@ import {
   groundedGenerationSchema
 } from '../utils/thesis-writing.schemas';
 import { buildLevelSystemInstruction, getLevelProfile } from '../../lib/gemini/LevelProfiles';
+import {
+  normalizeGeminiModel,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export function createThesisWritingRouter(getGeminiClient: () => GoogleGenAI): Router {
   const router = Router();
@@ -61,14 +65,15 @@ ${JSON.stringify(chaptersList)}
   ]
 }`;
 
+      const reviewModel = normalizeGeminiModel(req.body.model || req.body.ragModel);
       const response = await ai.models.generateContent({
-        model: (req.body.model || req.body.ragModel || 'gemini-2.5-flash'),
+        model: reviewModel,
         contents: userPrompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(reviewModel, {
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           temperature: 0.3
-        }
+        })
       });
 
       const text = response.text || '';
@@ -204,7 +209,7 @@ ${comparisonPrompt}
   "academicNotes": "تێبینی زمانەوانی و پێشنیاری نووسەر بۆ توێژەرەکە"
 }`;
 
-      const targetWordsNum = Number(targetWordsPerChapter) || (targetPages ? Number(targetPages) * 350 : 0) || 1500;
+      const targetWordsNum = Number(targetWordsPerChapter) || (targetPages ? Number(targetPages) * 300 : 0) || 1500;
       const adaptiveThinkingBudget = Number(thinkingTokens) > 0 ? Number(thinkingTokens) : Math.min(16000, Math.max(4096, Math.round(targetWordsNum * 6)));
       const adaptiveOutputTokens = Number(writingTokens) > 0 ? Number(writingTokens) : Math.min(32000, Math.max(8192, Math.round(targetWordsNum * 8)));
 
@@ -229,10 +234,11 @@ ${comparisonPrompt}
         delete config.responseMimeType;
       }
 
+      const chapterModel = normalizeGeminiModel(req.body.model || req.body.ragModel);
       const response = await ai.models.generateContent({
-        model: (req.body.model || req.body.ragModel || 'gemini-2.5-flash'),
+        model: chapterModel,
         contents: userPrompt,
-        config
+        config: sanitizeGeminiConfigForModel(chapterModel, config)
       });
 
       const parsed = robustParseJson(response.text || '{}') as Record<string, unknown>;
@@ -328,14 +334,15 @@ ${comparisonPrompt}
   "relatedTerms": ["زاراوەی بەستراوی ١", "زاراوەی بەستراوی ٢"]
 }`;
 
+      const glossaryModel = normalizeGeminiModel(req.body.model || req.body.ragModel);
       const response = await ai.models.generateContent({
-        model: (req.body.model || req.body.ragModel || 'gemini-2.5-flash'),
+        model: glossaryModel,
         contents: userPrompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(glossaryModel, {
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           temperature: 0.2
-        }
+        })
       });
 
       res.json(robustParseJson(response.text || ''));

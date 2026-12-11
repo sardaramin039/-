@@ -4,6 +4,7 @@ import {
   PersistedRagChunk,
   PersistedRagDocSummary,
 } from './rag-storage-hybrid.service';
+import { offsetExtractedPageMarkers, splitPdfIntoSizedBatches } from './pdf-splitter.helper';
 
 export type IndexedSourceChunk = PersistedRagChunk;
 export type SourceDocumentSummary = PersistedRagDocSummary;
@@ -55,6 +56,10 @@ export class SourceRagPipelineService {
     return [...this.documents];
   }
 
+  getIndexedChunks(): IndexedSourceChunk[] {
+    return [...this.indexedChunks];
+  }
+
   async setActiveProject(projectId: string): Promise<SourceDocumentSummary[]> {
     const cleanId = (projectId || 'default_project').trim() || 'default_project';
     this.activeProjectId = cleanId;
@@ -81,16 +86,16 @@ export class SourceRagPipelineService {
     void this.persistCurrentProject();
   }
 
-  async extractText(file: File): Promise<string> {
+  async extractText(file: File, onProgress?: (msg: string) => void): Promise<string> {
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     if (ext === 'txt' || ext === 'md') return this.extractPlainTextWithPages(await file.text());
     if (ext === 'docx') return this.extractDocxText(file);
-    if (ext === 'pdf') return this.extractPdfViaServer(file);
+    if (ext === 'pdf') return this.extractPdfViaServer(file, onProgress);
     throw new Error(`جۆری فایلی ".${ext}" پشتگیری ناکرێت. تکایە .docx، .pdf، .txt یان .md باربکە.`);
   }
 
-  async ingestFile(file: File): Promise<SourceDocumentSummary> {
-    const rawMarkedText = await this.extractText(file);
+  async ingestFile(file: File, onProgress?: (msg: string) => void): Promise<SourceDocumentSummary> {
+    const rawMarkedText = await this.extractText(file, onProgress);
     const cleanPreviewText = rawMarkedText.replace(/\[\[PAGE:\d+\]\]/g, '').trim();
     if (!cleanPreviewText) throw new Error(`نەتوانرا دەقی خوێنراو لە "${file.name}" دەربهێنرێت.`);
 
@@ -293,13 +298,41 @@ export class SourceRagPipelineService {
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
 
-  private async extractPdfViaServer(file: File): Promise<string> {
-    if (file.size > MAX_PDF_BYTES) throw new Error('قەبارەی فایلی PDF دەبێت لە ٣.٥ مێگابایت کەمتر بێت.');
-    const base64 = this.arrayBufferToBase64(await file.arrayBuffer());
+  private async extractPdfViaServer(file: File, onProgress?: (msg: string) => void): Promise<string> {
+    const rawBytes = new Uint8Array(await file.arrayBuffer());
+    if (rawBytes.byteLength <= MAX_PDF_BYTES) {
+      return this.requestPdfOcrBatch(file.name, rawBytes);
+    }
+
+    onProgress?.(`⏳ فایلی "${file.name}" گەورەترە لە ٣.٥ مێگابایت؛ خەریکی دابەشکردنی خۆکار بە لاپەڕە...`);
+    const batches = await splitPdfIntoSizedBatches(rawBytes);
+    if (batches.length === 0) {
+      throw new Error('نەتوانرا لاپەڕەکانی فایلی PDF بخوێندرێنەوە.');
+    }
+
+    const batchTexts: string[] = [];
+    for (let i = 0; i < batches.length; i++) {
+      const b = batches[i];
+      if (b.bytes.byteLength > MAX_PDF_BYTES) {
+        throw new Error(`لاپەڕەی ${b.startPage} لە "${file.name}" زۆر گەورەیە بۆ ناردن (زیاتر لە ٣.٥ مێگابایت).`);
+      }
+      onProgress?.(
+        `⏳ خوێندنەوەی OCRـی کوردی: پارچەی ${i + 1} لە ${batches.length} (لاپەڕە ${b.startPage}–${b.endPage} لە کۆی ${b.totalPages})...`
+      );
+      const batchName = `${file.name} (p.${b.startPage}-${b.endPage})`;
+      const rawBatchText = await this.requestPdfOcrBatch(batchName, b.bytes);
+      batchTexts.push(offsetExtractedPageMarkers(rawBatchText, b.startPage - 1));
+    }
+
+    return this.normalizeText(batchTexts.filter(Boolean).join('\n\n'));
+  }
+
+  private async requestPdfOcrBatch(fileName: string, pdfBytes: Uint8Array): Promise<string> {
+    const base64 = this.uint8ArrayToBase64(pdfBytes);
     const res = await fetch('/api/rag/extract-pdf', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fileName: file.name, mimeType: 'application/pdf', base64 }),
+      body: JSON.stringify({ fileName, mimeType: 'application/pdf', base64 }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || typeof data?.text !== 'string') {
@@ -364,8 +397,7 @@ export class SourceRagPipelineService {
     return raw.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   }
 
-  private arrayBufferToBase64(buffer: ArrayBuffer): string {
-    const bytes = new Uint8Array(buffer);
+  private uint8ArrayToBase64(bytes: Uint8Array): string {
     let binary = '';
     for (let i = 0; i < bytes.length; i += 0x8000) {
       binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

@@ -33,14 +33,14 @@ export class PdfExporterService {
   }
 
   public exportToPDF(options: PDFExportOptions): void {
-    const html = this.generatePrintableHTML(options);
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-    }, 500);
+    this.wordExportService.exportToPrintablePdf({
+      title: options.title || 'دۆکیومێنتی ئەکادیمی',
+      discipline: options.discipline,
+      academicLevel: options.academicLevel,
+      chapters: [{
+        title: options.title || 'تێزی زانستی',
+        content: options.content || ''
+      }]
+    });
   }
 }

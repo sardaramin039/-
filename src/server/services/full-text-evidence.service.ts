@@ -74,7 +74,7 @@ function decodeXml(value: string): string {
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
 }
 
-function cleanFullText(xml: string): string {
+export function cleanFullText(xml: string): string {
   return decodeXml(
     xml
       .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -91,7 +91,7 @@ function extractPmcId(source: FullTextEnrichmentSource): string {
   return match ? `PMC${match[1]}`.toUpperCase() : '';
 }
 
-async function resolveOpenAccessPmcId(
+export async function resolveOpenAccessPmcId(
   source: FullTextEnrichmentSource
 ): Promise<string> {
   const direct = extractPmcId(source);
@@ -116,7 +116,7 @@ async function resolveOpenAccessPmcId(
   return record.pmcid.trim().toUpperCase();
 }
 
-async function resolveOpenAlexHtmlUrl(source: FullTextEnrichmentSource): Promise<string> {
+export async function resolveOpenAlexHtmlUrl(source: FullTextEnrichmentSource): Promise<string> {
   const rawId = String(source.openAlexId || '').trim();
   if (!rawId) return '';
 
@@ -254,7 +254,7 @@ async function readLimitedResponseBody(response: Response, maxBytes: number): Pr
   return new TextDecoder().decode(joined);
 }
 
-async function readHtmlText(url: string): Promise<string> {
+export async function readHtmlText(url: string): Promise<string> {
   if (!url) return '';
 
   try {

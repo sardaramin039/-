@@ -33,7 +33,10 @@ export interface RewriteGuardResult {
 
 const KURDISH_STOPWORDS = new Set([
   'لەسەر', 'دەبێت', 'هەروەها', 'بەڵام', 'لەبەر', 'ئەوەی', 'تەنها', 'بەپێی', 'لەناو', 'دەکرێت',
-  'بەشێوەیەکی', 'ئەنجام', 'پێویستە', 'دەتوانرێت', 'لەگەڵ', 'بەکارهێنان', 'شێواز', 'تایبەت', 'هەموو', 'ئەمانە'
+  'بەشێوەیەکی', 'ئەنجام', 'پێویستە', 'دەتوانرێت', 'لەگەڵ', 'بەکارهێنان', 'شێواز', 'تایبەت', 'هەموو', 'ئەمانە',
+  'ئەمە', 'ئەوە', 'ئەوانە', 'هەروەک', 'بۆیە', 'چونکە', 'کاتێک', 'هەندێک', 'زیاتر', 'کەمتر',
+  'دەربارەی', 'لەلایەن', 'بەهۆی', 'بەشێکی', 'نموونە', 'پەیوەندی', 'پێشوو', 'داهاتوو', 'سەرەکی', 'گرنگە',
+  'لەوانەیە', 'دەردەکەوێت', 'بەرامبەر', 'سەبارەت', 'بەردەوام', 'شێوەیەک', 'تێیدا', 'لێیەوە', 'پێیەوە'
 ]);
 
 const DIGIT_MAP: Record<string, string> = {
@@ -109,13 +112,13 @@ export class ChapterMemoryGuardService {
     }
 
     const categories: Array<{ label: string; extract: (t: string) => string[] }> = [
-      { label: 'هێمای پەراوێز', extract: (t) => (this.toAsciiDigits(t).match(/\[\d+(?:\s*[,،\-–]\s*\d+)*\]|\^\d+/g) || []).map((s) => s.replace(/\s+/g, '')) },
+      { label: 'هێمای پەراوێز', extract: (t) => (this.toAsciiDigits(t).match(/\[\d+(?:\s*[,،\-–]\s*\d+)*\]|\^\d+|<sup>\(?[0-9]+\)?<\/sup>|\)\d{1,3}(?=[\s.,،؛:!؟«»\n]|$)/g) || []).map((s) => s.replace(/\s+/g, '')) },
       { label: 'سەرچاوەی ناو-دەق', extract: (t) => (this.toAsciiDigits(t).match(/\([^()\n]{2,80}?(?:1[89]\d{2}|20\d{2})[^()\n]{0,30}\)/g) || []).map((s) => s.replace(/\s+/g, ' ').trim()) },
       { label: 'کۆدی DOI/ISBN', extract: (t) => (this.toAsciiDigits(t).match(/10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+|ISBN[-:\s]*[0-9Xx\-]{10,17}/gi) || []).map((s) => s.toLowerCase().replace(/\s+/g, '')) },
       { label: 'ڕێژەی سەدی', extract: (t) => (this.toAsciiDigits(t).replace(/٪/g, '%').replace(/٫/g, '.').match(/\d+(?:[.,]\d+)?\s*%/g) || []).map((s) => s.replace(/\s+/g, '')) },
       { label: 'بەروار و ساڵ', extract: (t) => this.toAsciiDigits(t).match(/\b(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|(?:1[5-9]\d{2}|20\d{2}))\b/g) || [] },
-      { label: 'ژمارەکان', extract: (t) => this.toAsciiDigits(t).replace(/٫/g, '.').match(/\b\d+(?:[.,]\d+)?\b/g) || [] },
-      { label: 'وتەی ناو کەوانە', extract: (t) => (t.match(/«[^»\n]{4,300}»|“[^”\n]{4,300}”|"[^"\n]{4,300}"/g) || []).map((s) => this.toAsciiDigits(s).replace(/\s+/g, ' ').trim()) }
+      { label: 'ژمارەی ئاماری و داتایی', extract: (t) => this.extractSignificantNumbers(t) },
+      { label: 'وتەی ناو کەوانە', extract: (t) => (this.toAsciiDigits(t).match(/«[^»\n]{4,300}»|“[^”\n]{4,300}”|"[^"\n]{4,300}"|\([^()\n]{4,350}\)(?=\d{1,3}(?:[\s.,،؛:!؟«»\n]|$))/g) || []).map((s) => s.replace(/\s+/g, ' ').trim()) }
     ];
 
     const mismatches: string[] = [];
@@ -172,7 +175,7 @@ export class ChapterMemoryGuardService {
   private detectMaxFootnoteNumber(text: string, previousMax: number): number {
     let maxNum = Math.max(0, previousMax);
     const ascii = this.toAsciiDigits(text);
-    for (const rx of [/\[(\d{1,4})\]/g, /\^(\d{1,4})\b/g, /(?:^|\n)\s*(\d{1,4})\s*[-–.)]\s+[^\n]{15,}/g]) {
+    for (const rx of [/\[(\d{1,4})\]/g, /\^(\d{1,4})\b/g, /\)(\d{1,3})(?=[\s.,،؛:!؟«»\n]|$)/g, /(?:^|\n)\s*(\d{1,4})\s*[-–.)]\s+[^\n]{15,}/g]) {
       for (const m of ascii.matchAll(rx)) {
         const val = Number(m[1]);
         if (Number.isFinite(val) && val > maxNum && val <= 999) maxNum = val;
@@ -204,6 +207,19 @@ export class ChapterMemoryGuardService {
       }
     }
     return Array.from(entries.values()).join('\n');
+  }
+
+  private extractSignificantNumbers(text: string): string[] {
+    const cleaned = this.toAsciiDigits(text)
+      .replace(/٫/g, '.')
+      .replace(/10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+|ISBN[-:\s]*[0-9Xx\-]{10,17}/gi, ' ')
+      .replace(/\)\d{1,3}(?=[\s.,،؛:!؟«»\n]|$)/g, ') ')
+      .replace(/\[\d+(?:\s*[,،\-–]\s*\d+)*\]|\^\d+|<sup>\(?[0-9]+\)?<\/sup>/g, ' ')
+      .replace(/\d+(?:[.,]\d+)?\s*[%٪]/g, ' ')
+      .replace(/\b(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|(?:1[5-9]\d{2}|20\d{2}))\b/g, ' ')
+      .replace(/^#{1,6}\s+[^\n]*/gm, ' ')
+      .replace(/^\s*\d+(?:\.\d+)*[.)]\s+/gm, ' ');
+    return (cleaned.match(/\b\d+(?:[.,]\d+)?\b/g) || []).filter((n) => n.includes('.') || n.includes(',') || Number(n) >= 10);
   }
 
   private toAsciiDigits(text: string): string {

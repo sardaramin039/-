@@ -1,4 +1,20 @@
 import { Injectable } from '@angular/core';
+import {
+  buildInferenceMarkdownSection,
+  runAutoStatisticalInference,
+  type StatisticalInferenceResult,
+} from './statistical-inference.helper';
+import {
+  buildPsychometricsMarkdownSection,
+  buildSvgBoxPlot,
+  buildSvgScatterPlot,
+  computeBoxPlotSummaries,
+  computeCronbachAlpha,
+  computeSimpleLinearRegression,
+  type BoxPlotSummary,
+  type CronbachAlphaResult,
+  type LinearRegressionResult,
+} from './psychometrics-regression.helper';
 
 export interface NumericColumnStats {
   columnName: string;
@@ -15,6 +31,11 @@ export interface ParsedEmpiricalDataset {
   headers: string[];
   rows: string[][];
   stats: NumericColumnStats[];
+  inferenceResults: StatisticalInferenceResult[];
+  cronbachAlpha: CronbachAlphaResult | null;
+  regressions: LinearRegressionResult[];
+  boxPlots: BoxPlotSummary[];
+  scatterSample?: { varX: string; varY: string; points: Array<{ x: number; y: number }> };
   chartPoints: Array<{ label: string; value: number; percentOfMax: number }>;
   chartMetricName: string;
 }
@@ -39,7 +60,17 @@ export class EmpiricalDataChartService {
       .map((l) => l.trim())
       .filter(Boolean);
     if (lines.length < 2) {
-      return { headers: [], rows: [], stats: [], chartPoints: [], chartMetricName: '' };
+      return {
+        headers: [],
+        rows: [],
+        stats: [],
+        inferenceResults: [],
+        cronbachAlpha: null,
+        regressions: [],
+        boxPlots: [],
+        chartPoints: [],
+        chartMetricName: '',
+      };
     }
 
     const first = lines[0];
@@ -99,10 +130,86 @@ export class EmpiricalDataChartService {
       percentOfMax: Math.max(4, Math.round((Math.abs(p.value) / maxVal) * 100))
     }));
 
-    return { headers, rows, stats, chartPoints, chartMetricName };
+    const inferenceResults = runAutoStatisticalInference(headers, rows, (raw) =>
+      this.normalizeNumericString(raw)
+    );
+
+    const numericColIndices = headers
+      .map((_, col) => ({
+        col,
+        vals: rows
+          .map((r) => this.normalizeNumericString(r[col] || ''))
+          .filter((v): v is number => v !== null),
+      }))
+      .filter((entry) => entry.vals.length >= 2);
+
+    const boxPlots = computeBoxPlotSummaries(
+      numericColIndices.map((entry) => ({
+        label: headers[entry.col] || `ستوون ${entry.col + 1}`,
+        values: entry.vals,
+      }))
+    );
+
+    const regressions: LinearRegressionResult[] = [];
+    let scatterSample: { varX: string; varY: string; points: Array<{ x: number; y: number }> } | undefined;
+    for (let i = 0; i < numericColIndices.length && i < 2; i++) {
+      for (let j = i + 1; j < numericColIndices.length && j < 3; j++) {
+        const colX = numericColIndices[i].col;
+        const colY = numericColIndices[j].col;
+        const pts: Array<{ x: number; y: number }> = [];
+        for (const r of rows) {
+          const vx = this.normalizeNumericString(r[colX] || '');
+          const vy = this.normalizeNumericString(r[colY] || '');
+          if (vx !== null && vy !== null) pts.push({ x: vx, y: vy });
+        }
+        const reg = computeSimpleLinearRegression(
+          pts.map((p) => p.x),
+          pts.map((p) => p.y),
+          headers[colX],
+          headers[colY]
+        );
+        if (reg) regressions.push(reg);
+        if (!scatterSample && pts.length >= 3) {
+          scatterSample = { varX: headers[colX], varY: headers[colY], points: pts };
+        }
+      }
+    }
+
+    let cronbachAlpha: CronbachAlphaResult | null = null;
+    if (numericColIndices.length >= 2 && rows.length >= 2) {
+      const completeMatrix: number[][] = [];
+      for (const r of rows) {
+        const vec: number[] = [];
+        let ok = true;
+        for (const entry of numericColIndices) {
+          const v = this.normalizeNumericString(r[entry.col] || '');
+          if (v === null) { ok = false; break; }
+          vec.push(v);
+        }
+        if (ok) completeMatrix.push(vec);
+      }
+      cronbachAlpha = computeCronbachAlpha(completeMatrix);
+    }
+
+    return {
+      headers,
+      rows,
+      stats,
+      inferenceResults,
+      cronbachAlpha,
+      regressions,
+      boxPlots,
+      scatterSample,
+      chartPoints,
+      chartMetricName,
+    };
   }
 
-  buildAcademicMarkdownBlock(dataset: ParsedEmpiricalDataset, tableTitle: string): string {
+  buildAcademicMarkdownBlock(
+    dataset: ParsedEmpiricalDataset,
+    tableTitle: string,
+    interpretationParagraph?: string
+  ): string {
     if (!dataset.headers.length || !dataset.rows.length) return '';
     const title = (tableTitle || 'خشتەی شیکاریی داتای مەیدانی').trim();
     const headerRow = `| ${dataset.headers.join(' | ')} |`;
@@ -126,6 +233,21 @@ export class EmpiricalDataChartService {
           (s) => `| ${s.columnName} | ${s.count} | ${s.mean} | ${s.median} | ${s.stdDev} | ${s.min} | ${s.max} |`
         )
       );
+    }
+
+    const inferenceSection = buildInferenceMarkdownSection(dataset.inferenceResults);
+    if (inferenceSection) {
+      parts.push(inferenceSection);
+    }
+
+    const psychoSection = buildPsychometricsMarkdownSection(dataset.cronbachAlpha, dataset.regressions);
+    if (psychoSection) {
+      parts.push(psychoSection);
+    }
+
+    const cleanNote = (interpretationParagraph || '').trim();
+    if (cleanNote) {
+      parts.push('', '#### لێکدانەوەی ئەکادیمیی دەرئەنجامە ئامارییەکان', cleanNote);
     }
 
     return parts.join('\n');
@@ -181,6 +303,20 @@ export class EmpiricalDataChartService {
       .join('');
 
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="100%" height="220" role="img" aria-label="${esc(title)}"><rect width="${width}" height="${height}" rx="12" fill="#0f172a"/><text x="${width / 2}" y="24" text-anchor="middle" fill="#6ee7b7" font-size="13" font-weight="bold" font-family="sans-serif">${esc(title || dataset.chartMetricName)}</text><line x1="${padX - 10}" y1="${chartBottom}" x2="${width - padX + 10}" y2="${chartBottom}" stroke="#334155" stroke-width="1.5"/>${bars}</svg>`;
+  }
+
+  buildSvgScatterChart(dataset: ParsedEmpiricalDataset): string {
+    if (!dataset.scatterSample) return '';
+    return buildSvgScatterPlot(
+      dataset.scatterSample.points,
+      dataset.scatterSample.varX,
+      dataset.scatterSample.varY,
+      dataset.regressions[0] || null
+    );
+  }
+
+  buildSvgBoxPlotChart(dataset: ParsedEmpiricalDataset, title: string): string {
+    return buildSvgBoxPlot(dataset.boxPlots, title);
   }
 
   private round2(n: number): number {

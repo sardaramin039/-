@@ -37,6 +37,48 @@ const CROSSREF_HEADERS = {
   Accept: 'application/json'
 };
 
+async function searchKurdishJournalsInOpenAlex(
+  cleanQuery: string,
+  issnMap: Map<string, KurdishJournalDefinition>,
+  safeLimit: number
+): Promise<KurdishJournalArticle[]> {
+  try {
+    const issnPipe = Array.from(issnMap.keys()).join('|');
+    const url = `https://api.openalex.org/works?search=${encodeURIComponent(cleanQuery)}&filter=${encodeURIComponent(`primary_location.source.issn:${issnPipe}`)}&per-page=${safeLimit}&mailto=${encodeURIComponent('research@mam-library.org')}`;
+    const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5500) });
+    if (!res.ok) return [];
+    const json = (await res.json().catch(() => ({}))) as { results?: any[] };
+    const out: KurdishJournalArticle[] = [];
+    for (const item of Array.isArray(json.results) ? json.results : []) {
+      const title = String(item?.display_name || item?.title || '').trim();
+      if (title.length < 5) continue;
+      const doi = typeof item?.doi === 'string' ? item.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').trim() : '';
+      const issns: string[] = Array.isArray(item?.primary_location?.source?.issn) ? item.primary_location.source.issn : [];
+      const matchedDef = issns.map((s) => issnMap.get(String(s).toLowerCase())).find(Boolean);
+      const journalName = matchedDef?.nameEn || String(item?.primary_location?.source?.display_name || 'Kurdish University Journal').trim();
+      const university = matchedDef?.university || 'Kurdistan Academic Press';
+      const authors = Array.isArray(item?.authorships)
+        ? item.authorships.map((a: any) => String(a?.author?.display_name || '').trim()).filter(Boolean).slice(0, 4)
+        : [];
+      out.push({
+        id: doi || String(item?.id || `ku_oa_${out.length + 1}`),
+        title,
+        doi: doi || undefined,
+        authors,
+        publicationYear: Number.isInteger(item?.publication_year) ? item.publication_year : 0,
+        journalName,
+        university,
+        abstract: `Published in ${journalName} (${university})`,
+        source: 'kurdish_journal',
+        url: item?.doi || item?.id || undefined
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 export async function searchKurdishUniversityJournals(query: string, limit = 6): Promise<KurdishJournalArticle[]> {
   const cleanQuery = (query || '').normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, 260);
   if (cleanQuery.length < 2) return [];
@@ -71,7 +113,7 @@ export async function searchKurdishUniversityJournals(query: string, limit = 6):
         ? item.author.map((a: any) => `${a?.given || ''} ${a?.family || ''}`.trim()).filter(Boolean).slice(0, 4)
         : [];
       const cleanAbstract = typeof item?.abstract === 'string'
-        ? item.abstract.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 280)
+        ? item.abstract.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 520)
         : `Published in ${journalName} (${university})`;
 
       out.push({
@@ -92,27 +134,25 @@ export async function searchKurdishUniversityJournals(query: string, limit = 6):
 
   try {
     const mailto = 'research@mam-library.org';
-    // 1. Primary query: Crossref scoped strictly to the 10 verified Kurdish university journal ISSNs
     const primaryUrl = `https://api.crossref.org/works?query=${encodeURIComponent(cleanQuery)}&filter=${encodeURIComponent(issnFilter)}&rows=${safeLimit}&mailto=${encodeURIComponent(mailto)}`;
     const res1 = await fetch(primaryUrl, { headers: CROSSREF_HEADERS, signal: AbortSignal.timeout(7000) });
-    if (res1.ok) {
-      const json1 = (await res1.json().catch(() => ({}))) as { message?: { items?: any[] } };
-      const primary = parseItems(json1?.message?.items || []);
-      if (primary.length >= Math.min(3, safeLimit)) return primary.slice(0, safeLimit);
+    const primary = res1.ok
+      ? parseItems(((await res1.json().catch(() => ({}))) as { message?: { items?: any[] } })?.message?.items || [])
+      : [];
+    if (primary.length >= Math.min(3, safeLimit)) return primary.slice(0, safeLimit);
 
-      // 2. Fallback broaden: query with Kurdistan/Kurdish academic scope if topic is pure-Kurdish script
-      const fallbackUrl = `https://api.crossref.org/works?query=${encodeURIComponent(`${cleanQuery} kurdistan kurdish university`)}&filter=${encodeURIComponent(issnFilter)}&rows=${safeLimit}&mailto=${encodeURIComponent(mailto)}`;
-      const res2 = await fetch(fallbackUrl, { headers: CROSSREF_HEADERS, signal: AbortSignal.timeout(6000) });
-      if (res2.ok) {
-        const json2 = (await res2.json().catch(() => ({}))) as { message?: { items?: any[] } };
-        const combined = [...primary, ...parseItems(json2?.message?.items || [])];
-        const unique = new Map(combined.map((a) => [(a.doi || a.title.toLowerCase()), a]));
-        return Array.from(unique.values()).slice(0, safeLimit);
-      }
-      return primary.slice(0, safeLimit);
-    }
+    const fallbackUrl = `https://api.crossref.org/works?query=${encodeURIComponent(`${cleanQuery} kurdistan kurdish university`)}&filter=${encodeURIComponent(issnFilter)}&rows=${safeLimit}&mailto=${encodeURIComponent(mailto)}`;
+    const [res2, openAlexKurdish] = await Promise.all([
+      fetch(fallbackUrl, { headers: CROSSREF_HEADERS, signal: AbortSignal.timeout(6000) }).catch(() => null),
+      searchKurdishJournalsInOpenAlex(cleanQuery, issnMap, safeLimit)
+    ]);
+    const cr2 = res2 && res2.ok
+      ? parseItems(((await res2.json().catch(() => ({}))) as { message?: { items?: any[] } })?.message?.items || [])
+      : [];
+    const combined = [...primary, ...cr2, ...openAlexKurdish];
+    const unique = new Map(combined.map((a) => [(a.doi || a.title.toLowerCase()), a]));
+    return Array.from(unique.values()).slice(0, safeLimit);
   } catch {
     return [];
   }
-  return [];
 }

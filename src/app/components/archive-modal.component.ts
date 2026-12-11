@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, input, output } from '@angular/core';
+import { Component, ChangeDetectionStrategy, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 @Component({
@@ -42,10 +42,21 @@ import { CommonModule } from '@angular/common';
                         class="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
                   کردنەوە
                 </button>
-                <button type="button" (click)="deleteBook.emit(b.id)" aria-label="سڕینەوەی کتێب"
-                        class="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold">
-                  سڕینەوە
-                </button>
+                @if (confirmDeleteId() === b.id) {
+                  <button type="button" (click)="confirmDelete(b.id)" aria-label="پشتڕاستکردنەوەی سڕینەوەی کتێب"
+                          class="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">
+                    دڵنیایت؟ بیسڕەوە
+                  </button>
+                  <button type="button" (click)="confirmDeleteId.set(null)" aria-label="پاشگەزبوونەوە لە سڕینەوە"
+                          class="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">
+                    پاشگەزبوونەوە
+                  </button>
+                } @else {
+                  <button type="button" (click)="confirmDeleteId.set(b.id)" aria-label="سڕینەوەی کتێب"
+                          class="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold">
+                    سڕینەوە
+                  </button>
+                }
               </div>
             </div>
           }
@@ -60,4 +71,11 @@ export class ArchiveModalComponent {
   openBook = output<any>();
   deleteBook = output<string>();
   closeModal = output<void>();
+
+  readonly confirmDeleteId = signal<string | null>(null);
+
+  confirmDelete(id: string): void {
+    this.confirmDeleteId.set(null);
+    this.deleteBook.emit(id);
+  }
 }

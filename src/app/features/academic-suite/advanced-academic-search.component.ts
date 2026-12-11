@@ -190,35 +190,35 @@ const DEFAULT_ACADEMIC_CORPUS: AcademicSearchResultItem[] = [
         <table class="w-full text-right text-xs text-slate-300">
           <thead class="bg-slate-950 text-slate-400 text-[11px] border-b border-slate-800 select-none">
             <tr>
-              <th (click)="sortBy('title')" class="p-3 cursor-pointer hover:text-white">
-                <div class="flex items-center gap-1">
+              <th class="p-3">
+                <button type="button" (click)="sortBy('title')" class="w-full flex items-center gap-1 cursor-pointer hover:text-white text-right">
                   <span>ناونیشان</span>
                   <mat-icon class="!text-xs">unfold_more</mat-icon>
-                </div>
+                </button>
               </th>
-              <th (click)="sortBy('author')" class="p-3 cursor-pointer hover:text-white">
-                <div class="flex items-center gap-1">
+              <th class="p-3">
+                <button type="button" (click)="sortBy('author')" class="w-full flex items-center gap-1 cursor-pointer hover:text-white text-right">
                   <span>نووسەر</span>
                   <mat-icon class="!text-xs">unfold_more</mat-icon>
-                </div>
+                </button>
               </th>
-              <th (click)="sortBy('year')" class="p-3 cursor-pointer hover:text-white">
-                <div class="flex items-center gap-1">
+              <th class="p-3">
+                <button type="button" (click)="sortBy('year')" class="w-full flex items-center gap-1 cursor-pointer hover:text-white text-right">
                   <span>ساڵ</span>
                   <mat-icon class="!text-xs">unfold_more</mat-icon>
-                </div>
+                </button>
               </th>
-              <th (click)="sortBy('field')" class="p-3 cursor-pointer hover:text-white">
-                <div class="flex items-center gap-1">
+              <th class="p-3">
+                <button type="button" (click)="sortBy('field')" class="w-full flex items-center gap-1 cursor-pointer hover:text-white text-right">
                   <span>بواری زانستی</span>
                   <mat-icon class="!text-xs">unfold_more</mat-icon>
-                </div>
+                </button>
               </th>
-              <th (click)="sortBy('citationsCount')" class="p-3 cursor-pointer hover:text-white text-center">
-                <div class="flex items-center justify-center gap-1">
+              <th class="p-3 text-center">
+                <button type="button" (click)="sortBy('citationsCount')" class="w-full flex items-center justify-center gap-1 cursor-pointer hover:text-white">
                   <span>ئاماژەپێدان (Citations)</span>
                   <mat-icon class="!text-xs">unfold_more</mat-icon>
-                </div>
+                </button>
               </th>
               <th class="p-3 text-center">کردار</th>
             </tr>

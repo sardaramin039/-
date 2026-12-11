@@ -1,11 +1,11 @@
 import { Injectable, inject } from '@angular/core';
-import JSZip from 'jszip';
 import { RealDocxExporterService, type RealDocxExportInput, type RealDocxPartInput } from './real-docx-exporter.service';
 import {
   AcademicPublishingExportService,
   type PublicationReadinessReport
 } from './academic-publishing-export.service';
 import type { TerminologyEntry } from './terminology-glossary.service';
+import { sanitizeKurdishOrthographyWithMetrics } from '../../lib/gemini/kurdish-orthography.helper';
 
 export interface OrthographySanitizeResult<T extends RealDocxPartInput> {
   cleanedParts: T[];
@@ -19,13 +19,7 @@ export class AcademicSubmissionBundleService {
   private readonly publishingExport = inject(AcademicPublishingExportService);
 
   sanitizeTextOrthography(text: string): { text: string; replacements: number } {
-    if (!text) return { text: '', replacements: 0 };
-    let replacements = 0;
-    const cleaned = text.replace(/[يكى]/g, (ch) => {
-      replacements += 1;
-      return ch === 'ك' ? 'ک' : 'ی';
-    });
-    return { text: cleaned, replacements };
+    return sanitizeKurdishOrthographyWithMetrics(text);
   }
 
   sanitizeManuscriptOrthography<T extends RealDocxPartInput>(parts: T[]): OrthographySanitizeResult<T> {
@@ -93,6 +87,8 @@ export class AcademicSubmissionBundleService {
       throw new Error('هیچ بەشێک هێشتا نەنووسراوە بۆ دروستکردنی پاکێجی پێشکەشکردن!');
     }
     const baseName = exporter.sanitizeFileName(input.projectTitle || 'mam-manuscript');
+    const jszipMod = await import('jszip');
+    const JSZip = (jszipMod as unknown as { default?: typeof import('jszip') }).default ?? (jszipMod as unknown as typeof import('jszip'));
     const zip = new JSZip();
 
     if (docxBytes && docxBytes.byteLength > 0) {

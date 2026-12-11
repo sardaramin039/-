@@ -1,7 +1,12 @@
 import { Injectable, signal, computed, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { User, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, signOut } from 'firebase/auth';
-import { auth, safeOnAuthStateChanged } from '../firebase';
+import type { User } from 'firebase/auth';
+import {
+  ensureFirebaseLoaded,
+  getCachedFirebaseAuth,
+  safeObserveAuthState,
+  setFirebaseSessionHint
+} from '../firebase';
 
 export type CloudSyncState = 'idle' | 'syncing' | 'synced' | 'conflict' | 'offline' | 'error';
 
@@ -40,7 +45,7 @@ export class CloudWorkspaceSyncService {
 
   constructor() {
     if (!this.isBrowser) return;
-    safeOnAuthStateChanged(auth, (currentUser) => {
+    safeObserveAuthState((currentUser) => {
       this.user.set(currentUser);
       void this.refreshQuota();
       if (!currentUser) {
@@ -68,8 +73,9 @@ export class CloudWorkspaceSyncService {
     const headers: Record<string, string> = { 'X-Mam-Session': this.getSessionHeaderId() };
     if (includeJson) headers['Content-Type'] = 'application/json';
     try {
-      if (this.isBrowser && auth.currentUser) {
-        const token = await auth.currentUser.getIdToken();
+      const currentUser = this.isBrowser ? getCachedFirebaseAuth()?.currentUser ?? this.user() : null;
+      if (currentUser) {
+        const token = await currentUser.getIdToken();
         if (token) headers['Authorization'] = `Bearer ${token}`;
       }
     } catch { /* fallback without token */ }
@@ -82,7 +88,9 @@ export class CloudWorkspaceSyncService {
     if (!cleanEmail || !password) { this.authError.set('تکایە ئیمەیڵ و وشەی نهێنی بە دروستی بنووسە.'); return false; }
     this.authLoading.set(true);
     try {
-      const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      const { auth, authMod } = await ensureFirebaseLoaded();
+      const cred = await authMod.signInWithEmailAndPassword(auth, cleanEmail, password);
+      setFirebaseSessionHint(true);
       this.user.set(cred.user);
       this.authNotice.set(cred.user.emailVerified
         ? '✅ بە سەرکەوتوویی چوویتە ژوورەوە و هاوکاتکردنی هەور ئامادەیە.'
@@ -99,10 +107,12 @@ export class CloudWorkspaceSyncService {
     if (!cleanEmail || password.length < 6) { this.authError.set('ئیمەیڵی دروست و وشەی نهێنیی لانیکەم ٦ پیت پێویستە.'); return false; }
     this.authLoading.set(true);
     try {
-      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      const { auth, authMod } = await ensureFirebaseLoaded();
+      const cred = await authMod.createUserWithEmailAndPassword(auth, cleanEmail, password);
+      setFirebaseSessionHint(true);
       this.user.set(cred.user);
       try {
-        await sendEmailVerification(cred.user);
+        await authMod.sendEmailVerification(cred.user);
         this.authNotice.set('✅ هەژمارەکەت دروست کرا! بەستەری پشتڕاستکردنەوە بۆ ئیمەیڵەکەت نێردرا.');
       } catch { this.authNotice.set('✅ هەژمارەکەت دروست کرا. دوگمەی ناردنەوەی ئیمەیڵی پشتڕاستکردنەوە دابگرە.'); }
       await this.refreshQuota();
@@ -112,22 +122,25 @@ export class CloudWorkspaceSyncService {
   }
 
   async resendVerificationEmail(): Promise<void> {
-    if (!auth.currentUser) return;
+    const authObj = getCachedFirebaseAuth();
+    if (!authObj?.currentUser) return;
     this.authLoading.set(true); this.authError.set('');
     try {
-      await sendEmailVerification(auth.currentUser);
+      const { authMod } = await ensureFirebaseLoaded();
+      await authMod.sendEmailVerification(authObj.currentUser);
       this.authNotice.set('📩 ئیمەیڵی پشتڕاستکردنەوە دووبارە نێردرایەوە.');
     } catch (err: unknown) { this.authError.set(this.mapAuthError(err)); }
     finally { this.authLoading.set(false); }
   }
 
   async refreshVerificationStatus(): Promise<void> {
-    if (!auth.currentUser) return;
+    const authObj = getCachedFirebaseAuth();
+    if (!authObj?.currentUser) return;
     this.authLoading.set(true);
     try {
-      await auth.currentUser.reload();
-      this.user.set(auth.currentUser);
-      this.authNotice.set(auth.currentUser?.emailVerified
+      await authObj.currentUser.reload();
+      this.user.set(authObj.currentUser);
+      this.authNotice.set(authObj.currentUser?.emailVerified
         ? '✅ ئیمەیڵەکەت پشتڕاست کرایەوە! هاوکاتکردنی هەور چالاکە.'
         : '⏳ هێشتا ئیمەیڵەکەت پشتڕاست نەکراوەتەوە.');
     } catch { this.authError.set('نەتوانرا دۆخی پشتڕاستکردنەوە نوێ بکرێتەوە.'); }
@@ -137,7 +150,12 @@ export class CloudWorkspaceSyncService {
   async signOutAccount(): Promise<void> {
     this.authLoading.set(true);
     try {
-      await signOut(auth);
+      const authObj = getCachedFirebaseAuth();
+      if (authObj) {
+        const { authMod } = await ensureFirebaseLoaded();
+        await authMod.signOut(authObj);
+      }
+      setFirebaseSessionHint(false);
       this.user.set(null); this.cloudRevision.set(null); this.conflictRemoteBundle.set(null);
       this.authNotice.set('دەرچوویت لە هەژمارەکەت. فایلەکان لە IndexedDB پارێزراون.');
       await this.refreshQuota();
@@ -158,7 +176,7 @@ export class CloudWorkspaceSyncService {
   }
 
   async pullWorkspace(workspaceId = DEFAULT_WORKSPACE_ID): Promise<CloudWorkspaceBundle | null> {
-    if (!this.isBrowser || !auth.currentUser) return null;
+    if (!this.isBrowser || !getCachedFirebaseAuth()?.currentUser) return null;
     if (!navigator.onLine) { this.syncStatus.set('offline'); this.syncMessage.set('ئۆفلاین — داتای IndexedDB بەکاردێت.'); return null; }
     this.syncStatus.set('syncing');
     try {
@@ -175,7 +193,7 @@ export class CloudWorkspaceSyncService {
   }
 
   async pushWorkspace(bundle: CloudWorkspaceBundle, options?: { workspaceId?: string; forceOverwrite?: boolean }): Promise<'synced' | 'conflict' | 'offline' | 'skipped'> {
-    if (!this.isBrowser || !auth.currentUser) return 'skipped';
+    if (!this.isBrowser || !getCachedFirebaseAuth()?.currentUser) return 'skipped';
     if (!navigator.onLine) { this.syncStatus.set('offline'); this.syncMessage.set('ئۆفلاین — لە IndexedDB پاشەکەوت کرا.'); return 'offline'; }
     const workspaceId = options?.workspaceId || DEFAULT_WORKSPACE_ID;
     this.syncStatus.set('syncing');

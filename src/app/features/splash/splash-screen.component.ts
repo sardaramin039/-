@@ -79,8 +79,16 @@ import { firstValueFrom } from 'rxjs';
       </footer>
 
       @if (isSettingsOpen()) {
-        <div class="mam-settings-backdrop" (click)="closeSettings.emit()">
-          <section class="mam-settings" (click)="$event.stopPropagation()">
+        <div
+          class="mam-settings-backdrop"
+          role="button"
+          tabindex="0"
+          aria-label="داخستنی پەنجەرەی ڕێکخستن"
+          (click)="closeSettings.emit()"
+          (keydown.enter)="closeSettings.emit()"
+          (keydown.space)="$event.preventDefault(); closeSettings.emit()"
+          (keydown.escape)="closeSettings.emit()">
+          <section class="mam-settings" role="dialog" aria-modal="true" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closeSettings.emit()">
             <button type="button" class="mam-settings-close" (click)="closeSettings.emit()" aria-label="داخستن">
               <mat-icon>close</mat-icon>
             </button>

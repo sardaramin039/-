@@ -1,4 +1,4 @@
-import { Paragraph, HeadingLevel, AlignmentType, TextRun, Table, TableRow, TableCell, WidthType, BorderStyle } from 'docx';
+import type { Paragraph } from 'docx';
 import { toSoraniNumber } from '../pipes/sorani-number.pipe';
 
 export interface VerifiedSourceExportItem {
@@ -33,7 +33,8 @@ export class ExportReportBuilder {
   /**
    * Generates docx elements for the Source Verification Report
    */
-  public static buildDocxVerificationReport(sources: VerifiedSourceExportItem[]): Paragraph[] {
+  public static async buildDocxVerificationReport(sources: VerifiedSourceExportItem[]): Promise<Paragraph[]> {
+    const { Paragraph, HeadingLevel, AlignmentType, TextRun } = await import('docx');
     const pList: Paragraph[] = [
       new Paragraph({ children: [], pageBreakBefore: true }),
       new Paragraph({
@@ -84,7 +85,8 @@ export class ExportReportBuilder {
   /**
    * Generates docx elements for the Word Count Compliance Audit Report
    */
-  public static buildDocxWordCountReport(audit: WordCountExportAudit): Paragraph[] {
+  public static async buildDocxWordCountReport(audit: WordCountExportAudit): Promise<Paragraph[]> {
+    const { Paragraph, HeadingLevel, AlignmentType, TextRun } = await import('docx');
     const pList: Paragraph[] = [
       new Paragraph({ children: [], pageBreakBefore: true }),
       new Paragraph({

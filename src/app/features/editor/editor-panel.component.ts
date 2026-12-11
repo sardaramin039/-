@@ -210,6 +210,10 @@ import { detectAcademicClichesAndFlaws, executeDeepProfessorialRewrite } from '.
     </div>
   `
 })
+/**
+ * @deprecated Unused legacy editor feature panel; superseded by `PartInspectorModalComponent` and the dual-window workspace.
+ * Retained in repository for structural preservation policy compliance.
+ */
 export class EditorFeatureComponent {
   chapters = input<ChapterItemModel[]>([]);
   selectedChapterId = input<number | null>(null);

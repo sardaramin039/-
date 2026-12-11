@@ -4,10 +4,22 @@ export interface TerminologyEntry {
   id: string;
   kurdish: string;
   foreign: string;
+  variants?: string[];
   note?: string;
   locked: boolean;
   sourceChapterId?: number;
   updatedAt: string;
+}
+
+export interface TerminologyHarmonizationResult {
+  updatedText: string;
+  replacementsCount: number;
+  notes: string[];
+}
+
+export interface CrossChapterTerminologyAudit {
+  totalConflicts: number;
+  findings: string[];
 }
 
 interface PersistedGlossaryRecord {
@@ -21,6 +33,123 @@ const GLOSSARY_DB_VERSION = 1;
 const GLOSSARY_STORE_NAME = 'project_glossaries';
 const BILINGUAL_PAIR_RX = /([\u0600-\u06FF][\u0600-\u06FF\s‌\-]{1,36}?)\s*\(([A-Za-z][A-Za-z0-9\s\-/]{2,42})\)/g;
 
+function normalizeKurdishKey(raw: string): string {
+  return (raw || '')
+    .replace(/ه\u200c/g, 'ە')
+    .replace(/ك/g, 'ک')
+    .replace(/[يى]/g, 'ی')
+    .replace(/ة/g, 'ە')
+    .replace(/ھ/g, 'ه')
+    .replace(/[\u200d\u0640]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function escapeRegExp(raw: string): string {
+  return raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildArabicVariantPattern(canonicalKurdish: string): RegExp | null {
+  const clean = normalizeKurdishKey(canonicalKurdish);
+  if (clean.length < 3) return null;
+  const charPatterns = Array.from(clean).map((ch) => {
+    if (ch === 'ک') return '[کك]';
+    if (ch === 'ی') return '[ییى]';
+    if (ch === 'ە') return '(?:ە|ة|ه\\u200c)';
+    if (ch === 'ه') return '[هھ]';
+    if (ch === ' ') return '\\s+';
+    return escapeRegExp(ch);
+  });
+  return new RegExp(`(?<![\\u0600-\\u06FF])${charPatterns.join('')}(?![\\u0600-\\u06FF])`, 'g');
+}
+
+export function harmonizeTextWithLockedTerms(
+  chapterText: string,
+  lockedEntries: TerminologyEntry[]
+): TerminologyHarmonizationResult {
+  let out = chapterText || '';
+  if (!out.trim() || lockedEntries.length === 0) {
+    return { updatedText: out, replacementsCount: 0, notes: [] };
+  }
+
+  let replacementsCount = 0;
+  const notes = new Set<string>();
+
+  for (const entry of lockedEntries) {
+    const canonical = normalizeKurdishKey(entry.kurdish);
+    if (canonical.length < 3) continue;
+
+    // 1. Replace explicit variant spellings with canonical locked term
+    for (const variant of entry.variants || []) {
+      const cleanVar = (variant || '').trim();
+      if (!cleanVar || cleanVar === canonical) continue;
+      const varRx = new RegExp(`(?<![\\u0600-\\u06FF])${escapeRegExp(cleanVar)}(?![\\u0600-\\u06FF])`, 'g');
+      out = out.replace(varRx, () => {
+        replacementsCount += 1;
+        notes.add(`یەکخستنی «${cleanVar}» بۆ «${canonical}»`);
+        return canonical;
+      });
+    }
+
+    // 2. Unify mixed-Unicode Arabic/tatweel variants of the locked Kurdish term
+    const variantRx = buildArabicVariantPattern(canonical);
+    if (variantRx) {
+      out = out.replace(variantRx, (matched) => {
+        if (matched === canonical) return matched;
+        replacementsCount += 1;
+        notes.add(`ستانداردکردنی ڕێنووسی زاراوەی «${canonical}»`);
+        return canonical;
+      });
+    }
+
+    // 3. Pair standalone foreign locked term with its Kurdish canonical term if absent nearby
+    const foreign = (entry.foreign || '').trim();
+    if (foreign.length >= 4 && !normalizeKurdishKey(out).includes(canonical)) {
+      const foreignRx = new RegExp(`(?<![A-Za-z])${escapeRegExp(foreign)}(?![A-Za-z])`, 'i');
+      if (foreignRx.test(out)) {
+        out = out.replace(foreignRx, (matched) => {
+          replacementsCount += 1;
+          notes.add(`لکاندنی هاوتا کوردییەکە بە «${matched}»ـەوە`);
+          return `${canonical} (${matched})`;
+        });
+      }
+    }
+  }
+
+  return {
+    updatedText: out,
+    replacementsCount,
+    notes: Array.from(notes),
+  };
+}
+
+export function auditCrossChapterTerminology(
+  parts: Array<{ id: number; title?: string; content: string }>,
+  lockedEntries: TerminologyEntry[]
+): CrossChapterTerminologyAudit {
+  const findings: string[] = [];
+  for (const part of parts || []) {
+    if (!(part.content || '').trim()) continue;
+    const normalized = normalizeKurdishKey(part.content);
+    const lowerRaw = part.content.toLowerCase();
+    for (const entry of lockedEntries) {
+      const canonical = normalizeKurdishKey(entry.kurdish);
+      if (!canonical) continue;
+      for (const variant of entry.variants || []) {
+        const cleanVar = (variant || '').trim();
+        if (cleanVar && cleanVar !== canonical && part.content.includes(cleanVar)) {
+          findings.push(`بەشی ${part.id}: وشەی نایەکگرتوو «${cleanVar}» لەجیاتی «${canonical}» بەکارهاتووە.`);
+        }
+      }
+      const foreign = (entry.foreign || '').trim();
+      if (foreign.length >= 4 && lowerRaw.includes(foreign.toLowerCase()) && !normalized.includes(canonical)) {
+        findings.push(`بەشی ${part.id}: زاراوەی «${foreign}» بەبێ هاوتا قفڵکراوەکەی «${canonical}» هاتووە.`);
+      }
+    }
+  }
+  return { totalConflicts: findings.length, findings };
+}
+
 @Injectable({ providedIn: 'root' })
 export class TerminologyGlossaryService {
   private activeProjectId = 'default_project';
@@ -29,13 +158,7 @@ export class TerminologyGlossaryService {
   readonly lockedCount = computed(() => this.lockedEntries().length);
 
   private normalizeKurdishTerm(raw: string): string {
-    return (raw || '')
-      .replace(/ك/g, 'ک')
-      .replace(/ي/g, 'ی')
-      .replace(/ى/g, 'ی')
-      .replace(/ة/g, 'ە')
-      .replace(/\s+/g, ' ')
-      .trim();
+    return normalizeKurdishKey(raw);
   }
 
   private makeKey(kurdish: string, foreign: string): string {
@@ -152,6 +275,14 @@ export class TerminologyGlossaryService {
       .map((e) => (e.foreign ? `${e.kurdish} (${e.foreign})` : e.kurdish));
   }
 
+  harmonizeChapterText(chapterText: string): TerminologyHarmonizationResult {
+    return harmonizeTextWithLockedTerms(chapterText, this.lockedEntries());
+  }
+
+  auditCrossChapterVariants(parts: Array<{ id: number; title?: string; content: string }>): CrossChapterTerminologyAudit {
+    return auditCrossChapterTerminology(parts, this.lockedEntries());
+  }
+
   auditTextConsistency(chapterText: string): string[] {
     const raw = (chapterText || '').trim();
     if (!raw) return [];
@@ -160,6 +291,12 @@ export class TerminologyGlossaryService {
     const issues: string[] = [];
 
     for (const entry of this.lockedEntries()) {
+      for (const variant of entry.variants || []) {
+        const cleanVar = (variant || '').trim();
+        if (cleanVar && cleanVar !== entry.kurdish && raw.includes(cleanVar)) {
+          issues.push(`وشەی «${cleanVar}» پێویستە یەکبخرێت بۆ زاراوەی قفڵکراوی «${entry.kurdish}».`);
+        }
+      }
       if (!entry.foreign) continue;
       const enLower = entry.foreign.toLowerCase();
       if (enLower.length < 4) continue;

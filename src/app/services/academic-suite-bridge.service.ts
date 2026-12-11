@@ -27,6 +27,21 @@ export interface DefenseRehearsalOutcome {
   requiresLogin: boolean;
 }
 
+interface DefenseRehearsalPayload {
+  topic: string;
+  title: string;
+  methodology: string;
+  conclusion?: string;
+  chapters: Array<{ id: string; title: string; order: number; content: string; citationIds: string[] }>;
+  citations: Array<{ citationId: string; sourceId: string; inText: string; bibliography: string; verified: boolean }>;
+  referencedCitationCount: number;
+  verifiedCitationCount: number;
+  bibliographyCount: number;
+  structuralStatus: 'PASS' | 'REJECT';
+  exportBlocked: boolean;
+  answers: Array<{ questionId: string; answer: string }>;
+}
+
 const DOI_RX = /^10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+$/i;
 const ISSN_RX = /^\d{4}-\d{3}[\dX]$/i;
 
@@ -114,12 +129,18 @@ export class AcademicSuiteBridgeService {
   ): Promise<DefenseRehearsalOutcome> {
     const written = parts.filter((p) => (p.content || '').trim().length > 0);
     const ledgerCount = this.extractUniqueLedger(written).length;
-    const payload = {
+    const payload: DefenseRehearsalPayload = {
       topic: subject || title || 'توێژینەوەی زانستی',
       title: title || 'بێ ناونیشان',
       methodology: researchMethod,
       conclusion: written[written.length - 1]?.content.slice(0, 4000) || undefined,
-      chapters: written.map((p, i) => ({ id: `part_${p.id}`, title: p.title || `بەشی ${p.id}`, order: i + 1, content: p.content.slice(0, 500_000), citationIds: [] })),
+      chapters: written.map((p, i): { id: string; title: string; order: number; content: string; citationIds: string[] } => ({
+        id: `part_${p.id}`,
+        title: p.title || `بەشی ${p.id}`,
+        order: i + 1,
+        content: p.content.slice(0, 500_000),
+        citationIds: []
+      })),
       citations: [],
       referencedCitationCount: ledgerCount,
       verifiedCitationCount: 0,

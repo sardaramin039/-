@@ -1,6 +1,11 @@
 import { Injectable, signal, computed, inject } from '@angular/core';
-import { auth, googleAuthProvider, safeOnAuthStateChanged } from '../firebase';
-import { signInWithPopup, signOut, User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
+import {
+  ensureFirebaseLoaded,
+  getCachedFirebaseAuth,
+  safeObserveAuthState,
+  setFirebaseSessionHint
+} from '../firebase';
 import { WorkspaceOAuthHelperService } from './workspace-oauth-helper.service';
 
 export interface DriveFile {
@@ -36,7 +41,7 @@ export class GoogleDriveService {
   constructor() {
     if (typeof window !== 'undefined') {
       try {
-        safeOnAuthStateChanged(auth, (user) => {
+        safeObserveAuthState((user) => {
           this.currentUser.set(user);
           if (!user) {
             this.accessTokenSignal.set(null);
@@ -58,11 +63,13 @@ export class GoogleDriveService {
     }
 
     try {
+      const { auth, authMod, googleAuthProvider } = await ensureFirebaseLoaded();
       GoogleDriveService.DRIVE_SCOPES.forEach(scope => {
         googleAuthProvider.addScope(scope);
       });
 
-      const result = await signInWithPopup(auth, googleAuthProvider);
+      const result = await authMod.signInWithPopup(auth, googleAuthProvider);
+      setFirebaseSessionHint(true);
       const credential = (result as any)._tokenResponse?.oauthAccessToken || (result as any).credential?.accessToken;
       
       let token = credential;
@@ -103,7 +110,12 @@ export class GoogleDriveService {
   }
 
   async signOutDrive(): Promise<void> {
-    await signOut(auth);
+    const authObj = getCachedFirebaseAuth();
+    if (authObj) {
+      const { authMod } = await ensureFirebaseLoaded();
+      await authMod.signOut(authObj);
+    }
+    setFirebaseSessionHint(false);
     this.accessTokenSignal.set(null);
     this.currentUser.set(null);
   }

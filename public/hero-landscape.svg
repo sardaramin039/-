@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#07131e"/>
+      <stop offset="45%" stop-color="#0d2933"/>
+      <stop offset="78%" stop-color="#194246"/>
+      <stop offset="100%" stop-color="#1f3b32"/>
+    </linearGradient>
+    <radialGradient id="horizonGlow" cx="50%" cy="62%" r="55%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#10b981" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#07131e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#133a42"/>
+      <stop offset="50%" stop-color="#0b232b"/>
+      <stop offset="100%" stop-color="#041016"/>
+    </linearGradient>
+    <linearGradient id="ridgeFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#183f47"/>
+      <stop offset="100%" stop-color="#0d252c"/>
+    </linearGradient>
+    <linearGradient id="ridgeMid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#113236"/>
+      <stop offset="100%" stop-color="#081c20"/>
+    </linearGradient>
+    <linearGradient id="ridgeNear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#081f1c"/>
+      <stop offset="100%" stop-color="#030d0f"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <rect width="1920" height="1080" fill="url(#horizonGlow)"/>
+  <g fill="#fde68a" opacity="0.35">
+    <circle cx="240" cy="140" r="1.6"/>
+    <circle cx="510" cy="95" r="1.2"/>
+    <circle cx="820" cy="170" r="1.8"/>
+    <circle cx="1140" cy="115" r="1.3"/>
+    <circle cx="1480" cy="185" r="1.7"/>
+    <circle cx="1710" cy="105" r="1.4"/>
+    <circle cx="380" cy="230" r="1.1"/>
+    <circle cx="1310" cy="240" r="1.2"/>
+  </g>
+  <path d="M0 640 L210 510 L420 570 L670 435 L940 530 L1180 410 L1460 515 L1720 455 L1920 535 L1920 740 L0 740 Z" fill="url(#ridgeFar)" opacity="0.88"/>
+  <path d="M0 695 L180 595 L430 650 L720 515 L990 615 L1290 495 L1590 610 L1920 555 L1920 780 L0 780 Z" fill="url(#ridgeMid)" opacity="0.95"/>
+  <rect x="0" y="720" width="1920" height="360" fill="url(#lake)"/>
+  <ellipse cx="960" cy="760" rx="520" ry="42" fill="#f59e0b" opacity="0.14"/>
+  <path d="M0 720 L260 660 L540 715 L840 655 L1120 710 L1440 665 L1740 705 L1920 675 L1920 1080 L0 1080 Z" fill="url(#ridgeNear)" opacity="0.72"/>
+  <path d="M0 1080 L0 830 L280 770 L560 875 L820 930 L1180 905 L1540 820 L1920 885 L1920 1080 Z" fill="#030a0e"/>
+</svg>

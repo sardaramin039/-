@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
+import { detectOverconfidentEpistemicClaims } from '../../lib/gemini/kurdish-orthography.helper';
 
 export interface QACheckItem {
   ruleName: string;
@@ -63,6 +68,16 @@ function citationAuthorMatches(citationAuthor: string, sourceAuthor: string): bo
   return citationTokens.some(token => sourceTokens.has(token));
 }
 
+function toAsciiDigits(value: string): string {
+  const map: Record<string, string> = {
+    '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4',
+    '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+    '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4',
+    '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9'
+  };
+  return value.replace(/[٠-٩۰-۹]/g, ch => map[ch] || ch);
+}
+
 function auditCitationProvenance(documentText: string, sources: unknown[]): {
   total: number;
   matched: number;
@@ -72,10 +87,11 @@ function auditCitationProvenance(documentText: string, sources: unknown[]): {
     .filter(hasCitationEligibleSource)
     .map(source => source as Record<string, unknown>);
 
-  const matches = Array.from(documentText.matchAll(
+  const normalizedDoc = toAsciiDigits(documentText);
+  const matches = Array.from(normalizedDoc.matchAll(
     /\(([^()]{2,120})\s*[,،]\s*(19\d\d|20\d\d)[^()]*\)/g
   ));
-  const noCommaMatches = Array.from(documentText.matchAll(
+  const noCommaMatches = Array.from(normalizedDoc.matchAll(
     /\(([^()]{2,120})\s+(19\d\d|20\d\d)[^()]*\)/g
   )).filter(match => !match[0].includes(',') && !match[0].includes('،'));
 
@@ -85,7 +101,7 @@ function auditCitationProvenance(documentText: string, sources: unknown[]): {
     const year = citation[2];
     return eligible.some(source =>
       citationAuthorMatches(author, String(source['author'] ?? source['authors'] ?? '')) &&
-      String(source['year'] ?? source['publicationYear'] ?? '') === year
+      toAsciiDigits(String(source['year'] ?? source['publicationYear'] ?? '')) === year
     );
   }).length;
 
@@ -149,12 +165,12 @@ export class AcademicQAGateService {
     try {
       const ai = getGeminiClient();
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: {
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
           responseMimeType: 'application/json',
           temperature: 0.1
-        }
+        })
       });
 
       const parsed = JSON.parse(response.text || '{}') as Record<string, unknown>;
@@ -175,8 +191,18 @@ export class AcademicQAGateService {
       ).length;
       const citationProvenance = auditCitationProvenance(documentText, safeSources);
       const numericCitationMatches = Array.from(
-        documentText.matchAll(/\[\s*\d+(?:\s*[,;\-]\s*\d+)*\s*\]/g)
+        toAsciiDigits(documentText).matchAll(/\[\s*\d+(?:\s*[,،;\-]\s*\d+)*\s*\]/g)
       );
+      const overconfidentClaims = detectOverconfidentEpistemicClaims(documentText);
+      if (overconfidentClaims.length > 0) {
+        checks.push({
+          ruleName: 'Epistemic Humility & Calibration',
+          passed: false,
+          severity: 'warning',
+          detailsKurdish: `${overconfidentClaims.length} دەربڕینی ڕەها یان زیادەڕۆیی بێ پشتیوانیی ئاماری تەواو دۆزرایەوە.`,
+          recommendedActionKurdish: 'دەربڕینەکان بە زمانی وریایی زانستی (وەکو: بەپێی داتاکان دەردەکەوێت، ئەگەری هەیە) هاوسەنگ بکەرەوە.'
+        });
+      }
 
       if (wordCount > 250 && citationMarkerCount === 0) {
         checks.push({

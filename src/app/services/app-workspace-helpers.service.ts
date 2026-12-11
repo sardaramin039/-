@@ -1,6 +1,25 @@
 import { Injectable } from '@angular/core';
 import { GatewayAcademicLevel, SubSectionWritePayload } from './unified-writing-gateway.service';
 import { InterChapterContext } from './chapter-memory-guard.service';
+import { normalizeKurdishAcademicProse } from '../../lib/gemini/kurdish-orthography.helper';
+
+export interface ArchivedBookPartRecord {
+  id: number;
+  title: string;
+  chapterLabel?: string;
+  axisTitle?: string;
+  subBranches?: string[];
+  chapterObjective?: string;
+  targetPages: number;
+  targetWords: number;
+  content: string;
+  summary: string;
+  wordCount: number;
+  lastFootnoteNum?: number;
+  sourcesLedger?: string;
+  status: 'pending' | 'writing' | 'completed' | 'humanizing' | 'humanized' | 'error';
+  errorMsg?: string;
+}
 
 export interface ArchivedBookRecord {
   id: string;
@@ -9,7 +28,7 @@ export interface ArchivedBookRecord {
   writingType: string;
   academicLevel: string;
   targetPages: number;
-  parts: any[];
+  parts: ArchivedBookPartRecord[];
   updatedAt: string;
 }
 
@@ -19,6 +38,7 @@ export interface DirectGeminiOptions {
   thinkingTokens: number;
   outputTokens: number;
   signal?: AbortSignal;
+  headers?: Record<string, string>;
 }
 
 export interface WritePartBuilderInput {
@@ -52,19 +72,16 @@ export interface WritePartBuilderInput {
   customSourcesMode: boolean;
   customOutlineMode: boolean;
   customOutlineText: string;
+  manuscriptTocMap?: string;
 }
 
 const DIRECT_SYSTEM_PROMPT =
-  'تۆ پڕۆفیسۆر و توێژەرێکی باڵای ئەکادیمیی کوردیت (سۆرانیی پێوەر). یاسا پۆڵایینەکان: ١. لە یەک گەڕدا هەر چوار قۆناغی (نووسینی زانستی، ڕەخنەی میتۆدی، پێداچوونەوەی زمانەوانی، و هیومانیزی ١٠٠٪ مرۆیی) جێبەجێ بکە بە پەرەگرافی تێروتەسەل و بەبێ خاڵبەندیی ڕۆبۆتی. ٢. هەرگیز ناونیشانی سەرەکیی تێزەکە لەناو ناونیشانی بەش و تەوەر و لقەکاندا دووبارە مەکەرەوە؛ هەر لقێک ناونیشان و ناوەڕۆکی سەربەخۆی خۆی هەیە. ٣. هەر دەقێکی وەرگیراو، وتەی ڕاستەوخۆ یان پێناسەی گواستراوە دەبێت بە تەواوی بخرێتە ناو کەوانەی دووانەی کوردی «...» و ڕاستەوخۆ پەراوێزی ژمارەییی کوردی [١] یان تاگی [SRC_1]ـی لەدوا دابنرێت. ٤. تەنها و تەنها ئەو سەرچاوە باوەڕپێکراوانە بەکاربهێنە کە لە پرۆمپتدا دراون (هیچ سەرچاوە، نووسەر، ساڵ یان DOIـێکی خەیاڵی دامەتاشە) و لە کۆتایی بەشەکەدا هەردوو بەشی «### پەراوێزەکانی ئەم بەشە» و «### لیستی سەرچاوە بەکارهاتووەکان» دابنێ. ٥. هەرگیز وشەکانی (تێز، دژەتێز، سێنتێز) مەنووسە.';
+  'تۆ پڕۆفیسۆر و توێژەرێکی باڵای ئەکادیمیی کوردیت (سۆرانیی پێوەر). یاسا پۆڵایینەکان: ١. لە یەک گەڕدا هەر چوار قۆناغی (نووسینی زانستی، ڕەخنەی میتۆدی، پێداچوونەوەی زمانەوانی، و هیومانیزی ١٠٠٪ مرۆیی) جێبەجێ بکە بە پەرەگرافی تێروتەسەل و بەبێ خاڵبەندیی ڕۆبۆتی. ٢. پابەندی ١٠٠٪ بە پێڕست و ناوەڕۆک: هەرگیز ناونیشانی سەرەکیی تێزەکە لەناو ناونیشانی بەش و تەوەر و لقەکاندا دووبارە مەکەرەوە و هەموو لقە دیاریکراوەکانی ئەم بەشە بە ڕێکی و بە ناونیشانی ### بنووسە تا پێڕست و ناوەڕۆک هاوتای تەواو بن. ٣. هەر دەق، بیرۆکە، وتەی ڕاستەوخۆ یان زانیارییەکی وەرگیراو لە سەرچاوەکان بخەرە ناو کەوانە (...) و ڕاستەوخۆ کۆدی سەرچاوەی پێدراو وەک (دارا دوو داری دیت)[SRC_1] یان (دارا دوو داری دیت)[USR_1] یان (دەقی وەرگیراو){{CITE:SRC_1}} پێوە بلکێنە تا سیستەم خۆکارانە بیکات بە (دارا دوو داری دیت)١ و بیبلۆگرافیای بۆ دابنێت. ٤. پێشینە و گرنگیی زیاتر بدە بە کتێبە زانستییەکان، تێزەکانی دکتۆرا و نامەکانی ماستەر و تەنها ئەو سەرچاوە باوەڕپێکراوانە بەکاربهێنە کە لە پرۆمپتدا دراون و هەرگیز سەرچاوە، نووسەر، ساڵ یان DOI/ISBNـێکی خەیاڵی دامەتاشە. ٥. شیکاریی دیالێکتیکی قووڵ (ئارگومێنت، دژە-ئارگومێنت و کۆبەندی ڕەخنەیی) بە شێوەی ئاوێتە و سروشتی لەناو پەڕەگرافەکاندا بنووسە و هەرگیز وشە قاڵبکراوەکانی (تێز، دژەتێز، دژە تێز، سێنتێز، سەنتێز) لەناو پەڕەگراف یان ناونیشانەکاندا مەنووسە.';
 
 @Injectable({ providedIn: 'root' })
 export class AppWorkspaceHelpersService {
   normalizeKurdish(text: string): string {
-    return (text || '')
-      .replace(/ك/g, 'ک').replace(/ي/g, 'ی').replace(/ى/g, 'ی').replace(/ة/g, 'ە')
-      .replace(/(?:تێز|دژەتێز|دژە تێز|سێنتێز)\s*[:\-–—]/g, '')
-      .replace(/\((?:تێز|دژەتێز|سێنتێز)\)/g, '')
-      .replace(/\*\*/g, '');
+    return normalizeKurdishAcademicProse(text || '');
   }
 
 
@@ -93,32 +110,34 @@ export class AppWorkspaceHelpersService {
     const branches = (cfg.subBranches || []).map((b) => b.trim()).filter(Boolean);
     const axisLabel = (cfg.axisTitle || '').trim() || cfg.partTitle;
     const branchesBlock = branches.length
-      ? 'لقە زنجیرەییەکانی ئەم بەشە (هەر لقێک بە ناونیشانی لاوەکیی ### سەربەخۆ بنووسە بێ دووبارەکردنەوەی ناونیشانی سەرەکی):\n' +
-        branches.map((b, i) => `${cfg.partId}.${i + 1} — ${b}`).join('\n')
+      ? 'گرێبەستی هاوتابوونی پێڕست و ناوەڕۆک (پێویستە ڕێک ئەم ناونیشانانە وەک ### لە دەقەکەدا بەکاربهێنرێن بێ دووبارەکردنەوەی ناونیشانی سەرەکی):\n' +
+        branches.map((b, i) => `### ${cfg.partId}.${i + 1} ${b.replace(/^[\d٠-٩]+(?:\.[\d٠-٩]+)*\s*[-–:.]?\s*/, '')}`).join('\n')
       : '';
 
     const instructions = [
       'تۆ پڕۆفیسۆرێکی باڵای نووسینی ئەکادیمی و توێژینەوەی زانستیت بە زمانی کوردیی ستاندارد (سۆرانیی پێوەر).',
       `ناونیشانی گشتی (تەنها بۆ چوارچێوە، لە ناونیشانەکانی ناوەوە دووبارەی مەکەرەوە): «${cfg.projectTitle}»`,
-      `بوار: ${cfg.subject} | میتۆد: ${cfg.researchMethod || 'میتۆدی شیکاری'} | جۆر: ${cfg.writingType} | ئاست: ${cfg.academicLevel}`,
+      `بوار: ${cfg.subject} | ڕێبازەکانی لێکۆڵینەوە: ${cfg.researchMethod || 'میتۆدی وەسفی + میتۆدی شیکاری'} | جۆر: ${cfg.writingType} | ئاست: ${cfg.academicLevel}`,
       `بەشی ئێستا (${cfg.partId} لە ${cfg.totalParts}): ${cfg.partTitle} | تەوەری سەرەکی: ${axisLabel} (${cfg.targetPages} لاپەڕە / ${cfg.targetWords} وشە).`,
       cfg.chapterObjective ? `ئامانجی ئەم بەشە: ${cfg.chapterObjective}` : '',
+      cfg.manuscriptTocMap || '',
       branchesBlock,
-      `یاسا پۆڵایینەکانی سەرچاوە، پەراوێز و کەوانەی دەقی وەرگیراو (${cfg.citationStyle}):\n` +
-        `١. هەر وتە، پێناسە یان دەقێکی وەرگیراو لە سەرچاوەکان دەبێت لەناو کەوانەی دووانەی کوردی «...» دابنرێت و ڕاستەوخۆ بە هێمای سەرچاوە [SRC_1] یان پەراوێزی ژمارەیی [${startFn}] ببەسترێتەوە.\n` +
-        `٢. ژمارەدانانی پەراوێز بە شێوەی زنجیرەیی لە ژمارە [${startFn}] دەست پێ بکە.\n` +
-        `٣. تەنها ئەو سەرچاوە باوەڕپێکراوانەی خوارەوە بەکاربهێنە و هەرگیز سەرچاوەی خەیاڵی دامەتاشە.\n` +
-        `٤. لە کۆتایی بەشەکەدا هەردوو بڕگەی «### پەراوێزەکانی ئەم بەشە» و «### لیستی سەرچاوە بەکارهاتووەکان (${cfg.citationStyle})» بە وردی بنووسە.`,
+      `یاسا پۆڵایینەکانی سەرچاوە (کتێب، تێزی دکتۆرا و نامەی ماستەر)، کەوانە () و پەراوێز (${cfg.citationStyle}):\n` +
+        `١. هەر بابەت، وتە، پێناسە یان دەقێکی وەرگیراو لە سەرچاوەکان، بە ناچاری بخەرە ناو کەوانە (...) و ڕاستەوخۆ کۆدی سەرچاوەکەی پێوە بلکێنە بێ بۆشایی وەک: (دارا دوو داری دیت)[SRC_1] یان (دەقی وەرگیراو)[USR_1] تا سیستەم بیکات بە (دارا دوو داری دیت)١.\n` +
+        `٢. ئەگەر سەرچاوەکانی خوارەوە کۆدی [SRC_#] یان [USR_#]ـیان هەبوو، تەنها ئەو کۆدانە بەکاربهێنە و خۆت پەراوێزی ژمارەیی یان لیستی سەرچاوەی دووبارە دامەنێ (سیستەمی پەراوێز خۆکارانە لە [${startFn}]ـەوە ژمارەیان بۆ دادەنێت و پەراوێزی کۆتاییان بۆ دروست دەکات).\n` +
+        `٣. گرنگیی تایبەت و پێشینە بدە بە سەرچاوەکانی [تێزی دکتۆرا]، [نامەی ماستەر] و [کتێبی ئەکادیمی] لە لیستی خوارەوەدا و زۆرترین سەرچاوەی جۆراوجۆر و ورد تێکەڵ بکە، بێ دروستکردنی هیچ سەرچاوەیەکی خەیاڵی.\n` +
+        `٤. کاتێک هیچ سەرچاوەیەکی کۆددار نەدراوە، بانگەشەکان بە نیشانەی پێویستی بە بەڵگە دیاری بکە و هیچ سەرچاوەیەک دروست مەکە.\n` +
+        `٥. هاوسەنگیی مەعریفی و میتۆدی: لە بری دەربڕینی ڕەهای وەک «١٠٠٪ دەیسەلمێنێت»، دەرەنجامەکان بە ڕێبازی (${cfg.researchMethod || 'شیکاری'}) و زمانی وریایی زانستی ببەستەرەوە، دژە-بۆچوون و سنووردارییەکان لەناو پەڕەگرافدا بخەرە ڕوو و دەقی سەرچاوەی تەواو [OA Full-Text] لە کورتەی تیۆری جیا بکەرەوە.`,
       cfg.roleTriAgent ? 'یاسای ڕۆڵی ٣-ئەجێنت چالاکە (نووسەر + ڕەخنەگری میتۆدی + پێداچوونەوەی زمانەوانی).' : '',
-      cfg.dialecticMode ? 'یاسای دیالێکتیک چالاکە بێ نووسینی وشەکانی (تێز، دژەتێز، سێنتێز).' : '',
+      cfg.dialecticMode ? 'یاسای دیالێکتیک چالاکە: شیکاریی قووڵی (ئارگومێنت، دژە-ئارگومێنت و کۆبەندی ڕەخنەیی) بە شێوەی ئاوێتە لەناو پەڕەگرافەکاندا بکە بێ نووسینی وشە قاڵبکراوەکانی (تێز، دژەتێز، سێنتێز) یان (سەنتێز) لە هیچ شوێنێکی دەقەکەدا.' : '',
       cfg.copyStyleMode && cfg.styleSampleText ? 'یاسای کۆپی ستایل:\n' + cfg.styleSampleText.slice(0, 3500) : '',
       cfg.comparisonMode ? `بەراوردکاری (${cfg.comparisonAxis}):\n١) ${cfg.compareText1.slice(0, 3000)}\n٢) ${cfg.compareText2.slice(0, 3000)}` : '',
-      cfg.combinedSources ? 'سەرچاوە زانستییە باوەڕپێکراوەکان و بڕگەکانی RAG (بۆ پەراوێز و وەرگرتنی دەق):\n' + cfg.combinedSources : '',
+      cfg.combinedSources ? 'سەرچاوە زانستییە باوەڕپێکراوەکان (تێزی دکتۆرا، نامەی ماستەر، کتێب و گۆڤاری زانستی) و بڕگەکانی RAG (دەقی وەرگیراو لەناو کەوانە () دابنێ و کۆدەکانیان وەک (دەق)[SRC_1] یان (دەق)[USR_1] پێوە بلکێنە):\n' + cfg.combinedSources : '',
       cfg.interMemory.lockedTerminology.length ? 'زاراوە جێگیرەکان: ' + cfg.interMemory.lockedTerminology.join('، ') : '',
       cfg.interMemory.memoryLines.length ? 'بیرگەی پێکهاتەیی بەشەکانی پێشوو:\n' + cfg.interMemory.memoryLines.join('\n') : '',
       cfg.interMemory.cumulativeSourcesLedger ? 'تۆماری سەرچاوەکانی پێشوو:\n' + cfg.interMemory.cumulativeSourcesLedger.slice(-2500) : '',
       cfg.prevEnding ? 'دوایین پەرەگرافی بەشی پێشوو:\n' + cfg.prevEnding : '',
-      'ئێستا دەقی تەواوی ئەم بەشە بە پێکهاتەی لقە دیاریکراوەکان، کەوانەی «...»، پەراوێزی ژمارەیی و لیستی سەرچاوەکان بنووسە:'
+      'ئێستا دەقی تەواوی ئەم بەشە بە هاوتایی تەواو لەگەڵ لقە دیاریکراوەکانی پێڕست، ئاوێتەکردنی شیکاری لەناو پەڕەگرافەکاندا، و دانانی هەر دەقێکی وەرگیراو لەناو کەوانە (...) بە کۆدی پەراوێزەوە بنووسە:'
     ].filter(Boolean).join('\n\n');
 
     const payload: SubSectionWritePayload = {
@@ -180,22 +199,38 @@ export class AppWorkspaceHelpersService {
 
   async saveBookToIdb(record: ArchivedBookRecord): Promise<ArchivedBookRecord[]> {
     const db = await this.openIdb();
-    db.transaction('books', 'readwrite').objectStore('books').put(record);
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('books', 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+      tx.objectStore('books').put(record);
+    });
+    db.close();
     return this.loadArchiveList();
   }
 
   async loadArchiveList(): Promise<ArchivedBookRecord[]> {
     const db = await this.openIdb();
     return new Promise((resolve) => {
-      const req = db.transaction('books', 'readonly').objectStore('books').getAll();
+      const tx = db.transaction('books', 'readonly');
+      const req = tx.objectStore('books').getAll();
+      tx.oncomplete = () => db.close();
       req.onsuccess = () => resolve((req.result as ArchivedBookRecord[]) || []);
-      req.onerror = () => resolve([]);
+      req.onerror = () => { db.close(); resolve([]); };
     });
   }
 
   async deleteBookFromIdb(id: string): Promise<ArchivedBookRecord[]> {
     const db = await this.openIdb();
-    db.transaction('books', 'readwrite').objectStore('books').delete(id);
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('books', 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+      tx.objectStore('books').delete(id);
+    });
+    db.close();
     return this.loadArchiveList();
   }
 
@@ -208,6 +243,29 @@ export class AppWorkspaceHelpersService {
       a.click();
       URL.revokeObjectURL(url);
     } catch {}
+  }
+
+  async fetchCodebaseInfo(): Promise<{ fileCount: number; pageCount: number | null } | null> {
+    try {
+      const res = await fetch('/api/codebase-pdf/info');
+      if (!res.ok) return null;
+      const data = (await res.json()) as { fileCount?: number; pageCount?: number | null };
+      if (typeof data.fileCount !== 'number') return null;
+      return { fileCount: data.fileCount, pageCount: typeof data.pageCount === 'number' ? data.pageCount : null };
+    } catch {
+      return null;
+    }
+  }
+
+  async fetchServerGeminiStatus(): Promise<{ configured: boolean; keyCount: number } | null> {
+    try {
+      const res = await fetch('/api/gemini/key-status');
+      if (!res.ok) return null;
+      const data = (await res.json()) as { configured?: boolean; keyCount?: number };
+      return { configured: Boolean(data.configured), keyCount: Number(data.keyCount) || 0 };
+    } catch {
+      return null;
+    }
   }
 
   async downloadCodebasePdfFile(regenerateFirst: boolean): Promise<boolean> {
@@ -229,18 +287,37 @@ export class AppWorkspaceHelpersService {
     }
   }
 
+  async downloadCodebaseWordFile(): Promise<boolean> {
+    try {
+      const res = await fetch('/api/codebase-word');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url; a.download = 'mam-professor-codebase.doc';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      return true;
+    } catch {
+      const a = document.createElement('a');
+      a.href = '/api/codebase-word'; a.download = 'mam-professor-codebase.doc'; a.target = '_blank';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      return false;
+    }
+  }
+
   async callGeminiDirect(prompt: string, opts: DirectGeminiOptions): Promise<string> {
     const { signal } = opts;
     this.throwIfAborted(signal);
 
+    const numericTemp = Number(opts.temperature);
     const res = await fetch('/api/gemini/generate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: opts.headers ?? { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         prompt,
         systemInstruction: DIRECT_SYSTEM_PROMPT,
-        model: opts.selectedModel || 'gemini-2.5-flash',
-        temperature: Number(opts.temperature) || 0.5,
+        model: opts.selectedModel || 'gemini-4-hydrogen',
+        temperature: Number.isFinite(numericTemp) ? numericTemp : 0.5,
         thinkingTokens: Number(opts.thinkingTokens) || 0,
         maxOutputTokens: Number(opts.outputTokens) || 8192
       }),
@@ -266,6 +343,26 @@ export class AppWorkspaceHelpersService {
       throw new Error('مۆدێلەکە دەقی بەتاڵی گەڕاندەوە.');
     }
     return this.normalizeKurdish(rawText.trim());
+  }
+
+  mergeGeneratedAbstractPart<T extends { id: number; title: string; content: string; summary?: string; wordCount?: number; status?: string; targetPages?: number; targetWords?: number; lastFootnoteNum?: number; sourcesLedger?: string }>(
+    parts: T[],
+    formattedText: string
+  ): T[] {
+    const clean = this.normalizeKurdish(formattedText).trim();
+    const wc = clean.split(/\s+/).filter(Boolean).length;
+    const list = [...parts];
+    const idx = list.findIndex((p) => /پوختەی توێژینەوە|abstract/i.test(p.title));
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], content: clean, summary: clean.slice(0, 320), wordCount: wc, status: 'completed' };
+      return list;
+    }
+    const abstractPart = {
+      id: 1, title: 'پوختەی توێژینەوە (Abstract)', targetPages: Math.max(1, Math.ceil(wc / 300)),
+      targetWords: Math.max(300, wc), content: clean, summary: clean.slice(0, 320),
+      lastFootnoteNum: 0, sourcesLedger: '', wordCount: wc, status: 'completed'
+    } as unknown as T;
+    return [abstractPart, ...list.map((p, i) => ({ ...p, id: i + 2 }))];
   }
 
   private throwIfAborted(signal?: AbortSignal): void {

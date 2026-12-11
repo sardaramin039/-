@@ -48,8 +48,8 @@ export function calculateWordValidationStatus(
     ? KurdishWordCounter.countWords(chapter.content, { excludeBibliography: true, excludeTitles: true })
     : (chapter.wordCount || 0);
   const pct = targetWords > 0 ? Math.round((currentWords / targetWords) * 100) : 0;
-  const currentPages = Number((currentWords / 350).toFixed(1));
-  const targetPages = Number((targetWords / 350).toFixed(1));
+  const currentPages = Number((currentWords / 300).toFixed(1));
+  const targetPages = Number((targetWords / 300).toFixed(1));
   const deviationPct = targetWords > 0 ? Math.round(((currentWords - targetWords) / targetWords) * 100) : 0;
 
   const content = chapter.content || '';

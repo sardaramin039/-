@@ -1,4 +1,8 @@
 import { GoogleGenAI } from '@google/genai';
+import {
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 
 export interface KurdishLanguageIssue {
   type: 'grammar' | 'spelling' | 'terminology' | 'tone' | 'cohesion';
@@ -157,9 +161,12 @@ export class KurdishAcademicLanguageService {
 
     try {
       const response = await getGeminiClient().models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: DEFAULT_GEMINI_PRIMARY_MODEL,
         contents: prompt,
-        config: { responseMimeType: 'application/json', temperature: 0.2 }
+        config: sanitizeGeminiConfigForModel(DEFAULT_GEMINI_PRIMARY_MODEL, {
+          responseMimeType: 'application/json',
+          temperature: 0.2
+        })
       });
       const parsed: unknown = JSON.parse(response.text || '{}');
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {

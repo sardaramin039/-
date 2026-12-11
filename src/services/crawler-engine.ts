@@ -18,7 +18,7 @@ export class DigitalLibraryCrawlerEngine {
     }));
 
     // Seed catalog entries are retrieval candidates, not independently verified sources.
-    this.catalog = this.catalog.map(book => ({
+    this.catalog = this.catalog.map((book): LibraryBook => ({
       ...book,
       verified: false,
       rating: undefined,

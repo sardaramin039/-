@@ -4,13 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   searchOpenAlex: vi.fn(),
-  searchCrossRef: vi.fn()
+  searchCrossRef: vi.fn(),
+  searchOpenLibrary: vi.fn()
 }));
 
 vi.mock('../services/academic-search.service', () => ({
   academicSearchService: {
     searchOpenAlex: mocks.searchOpenAlex,
     searchCrossRef: mocks.searchCrossRef,
+    searchOpenLibrary: mocks.searchOpenLibrary,
     searchGoogleBooks: vi.fn(),
     checkApisHealth: vi.fn()
   }
@@ -46,6 +48,7 @@ beforeEach(async () => {
   vi.resetAllMocks();
   mocks.searchOpenAlex.mockResolvedValue([]);
   mocks.searchCrossRef.mockResolvedValue([]);
+  mocks.searchOpenLibrary.mockResolvedValue([]);
   server = await startServer();
 });
 

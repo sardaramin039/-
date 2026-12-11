@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GoogleGenAI } from '@google/genai';
 import { GeminiSourcesService } from './gemini-sources.service';
+import { academicSearchService } from '../../services/academic-search.service';
 
 const originalGeminiKey = process.env['GEMINI_API_KEY'];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   if (originalGeminiKey === undefined) delete process.env['GEMINI_API_KEY'];
   else process.env['GEMINI_API_KEY'] = originalGeminiKey;
 });
@@ -12,6 +14,15 @@ afterEach(() => {
 describe('GeminiSourcesService reference integrity', () => {
   it('uses free academic indexes when no Gemini key is configured', async () => {
     delete process.env['GEMINI_API_KEY'];
+    vi.spyOn(academicSearchService, 'searchAll').mockResolvedValueOnce([{
+      id: 'OA-1',
+      title: 'Social Learning Foundations',
+      authors: ['Albert Bandura'],
+      publicationYear: 1977,
+      source: 'openalex',
+      doi: '10.1000/social-learning',
+      url: 'https://openalex.org/W1'
+    }]);
     const service = new GeminiSourcesService();
     const result = await service.discoverAcademicSources({
       query: 'social learning theory',
@@ -19,6 +30,7 @@ describe('GeminiSourcesService reference integrity', () => {
       limit: 3
     });
     expect(result.provider).toBe('Free academic indexes');
+    expect(result.discoveredSources).toHaveLength(1);
   });
 
   it('rejects LLM reference metadata not present in raw input', async () => {
@@ -102,6 +114,7 @@ describe('GeminiSourcesService reference integrity', () => {
 
   it('extracts grounded URLs from Gemini Google Search Grounding', async () => {
     process.env['GEMINI_API_KEY'] = 'AIzaSyDummyKeyForUnitTestingOnly1234567890';
+    vi.spyOn(academicSearchService, 'searchAll').mockResolvedValueOnce([]);
     const fakeAi = {
       models: {
         generateContent: async () => ({

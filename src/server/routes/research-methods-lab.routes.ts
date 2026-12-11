@@ -1,5 +1,11 @@
 import { Router } from 'express';
+import { ThinkingLevel } from '@google/genai';
 import { z } from 'zod';
+import { getGeminiClient } from '../services/gemini.service';
+import {
+  getOrderedModelFallbackChain,
+  sanitizeGeminiConfigForModel
+} from '../../lib/gemini/gemini-model-config.helper';
 import {
   researchStatisticsIntegrityService,
   type StatisticalInput
@@ -130,6 +136,56 @@ export function createResearchMethodsLabRouter(): Router {
 
     const result = researchMethodsLabService.run(mode as MethodsLabMode, payload);
     res.json({ mode, result, generatedAt: new Date().toISOString() });
+  });
+
+  const interpretStatsSchema = z.object({
+    tableTitle: z.string().max(400).default(''),
+    stats: z.array(z.record(z.string(), z.unknown())).max(30).default([]),
+    inferenceResults: z.array(z.record(z.string(), z.unknown())).max(30).default([])
+  });
+
+  router.post('/interpret-stats', async (req, res): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const parsed = interpretStatsSchema.safeParse(req.body ?? {});
+    if (!parsed.success || (parsed.data.stats.length === 0 && parsed.data.inferenceResults.length === 0)) {
+      res.status(400).json({
+        success: false,
+        error: 'داتای ئاماریی وەسفی یان ئینفرێنشاڵ بۆ شیکردنەوە نەنێردراوە.'
+      });
+      return;
+    }
+
+    const prompt = [
+      'تۆ شارەزایەکی باڵای شیکاریی ئاماریی (SPSS) و توێژینەوەی زانستیت بە زمانی کوردیی سۆرانیی پێوەر.',
+      'لەسەر بنەمای ئەم دەرئەنجامە حیسابکراوانە، پەرەگرافێکی ئەکادیمیی ڕەوان و فەرمی (٤ تا ٦ ڕستە) بنووسە بۆ لێکدانەوەی دەرئەنجامەکان لەناو بەشی شیکاریی داتادا.',
+      'یاسای زانستیی توند: تەنها ئەو ژمارە، تێکڕا (Mean)، لادانی پێوانەیی (SD)، t، F، r، χ²، df و p-valueـانە بەکاربهێنە کە لە خوارەوە هاتوون و هیچ ژمارەیەکی تر دروست مەکە.',
+      `ناونیشانی خشتە: ${parsed.data.tableTitle || 'شیکاریی ئاماریی داتای توێژینەوە'}`,
+      `ئاماری وەسفی:\n${JSON.stringify(parsed.data.stats)}`,
+      `تاقیکردنەوە ئینفرێنشاڵەکان:\n${JSON.stringify(parsed.data.inferenceResults)}`
+    ].join('\n\n');
+
+    let lastError: unknown;
+    for (const model of getOrderedModelFallbackChain()) {
+      try {
+        const ai = getGeminiClient();
+        const config = sanitizeGeminiConfigForModel(model, {
+          systemInstruction: 'تۆ سەرنووسەر و ئامارزانی ئەکادیمیی سۆرانیت. تەنها لەسەر بنەمای ژمارە دراوەکان لێکدانەوە بنووسە.',
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          maxOutputTokens: 2048
+        });
+        const response = await ai.models.generateContent({ model, contents: prompt, config });
+        const text = (response.text || '').trim();
+        if (text) {
+          res.json({ success: true, interpretation: text, modelUsed: model });
+          return;
+        }
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    const msg = lastError instanceof Error ? lastError.message : 'نەتوانرا لێکدانەوەی ئاماری بە AI دروست بکرێت.';
+    res.status(502).json({ success: false, error: msg });
   });
 
   return router;

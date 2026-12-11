@@ -1,6 +1,13 @@
 import { Injectable } from '@angular/core';
 import type { RealDocxExportInput, RealDocxPartInput } from './real-docx-exporter.service';
 import type { TerminologyEntry } from './terminology-glossary.service';
+import { parseMarkdownBlocks, parseMarkdownInline } from './export-markdown-parser.helper';
+import {
+  extractChapterFootnoteDefinitions,
+  parseFootnoteMarkerNumber,
+} from './export-footnotes-extractor.helper';
+import { auditManuscriptCitationIntegrity } from './evidence-inspector.service';
+import { resolveUniversityTemplate } from './university-templates.helper';
 
 export interface ReadinessCheckItem {
   id: string;
@@ -113,37 +120,82 @@ export class AcademicPublishingExportService {
         .replace(/\^/g, '\\textasciicircum{}')
         .replace(/~/g, '\\textasciitilde{}');
 
+    const renderInlineTex = (raw: string, fnDefs: Map<number, string>): string =>
+      parseMarkdownInline(raw)
+        .map((tok) => {
+          switch (tok.kind) {
+            case 'bold':
+              return `\\textbf{${esc(tok.text)}}`;
+            case 'italic':
+              return `\\textit{${esc(tok.text)}}`;
+            case 'bold-italic':
+              return `\\textbf{\\textit{${esc(tok.text)}}}`;
+            case 'code':
+              return `\\texttt{${esc(tok.text)}}`;
+            case 'sup': {
+              const fnNum = parseFootnoteMarkerNumber(tok.text);
+              const fnBody = fnNum ? fnDefs.get(fnNum) : undefined;
+              return fnBody ? `\\footnote{${esc(fnBody)}}` : `\\textsuperscript{${esc(tok.text)}}`;
+            }
+            case 'link':
+              return `\\href{${esc(tok.url)}}{${esc(tok.label)}}`;
+            default:
+              return esc(tok.text);
+          }
+        })
+        .join('');
+
     const sources = this.collectUniqueSources(written);
     const chaptersTex = written
       .map((part) => {
-        const lines = (part.content || '').replace(/\r\n/g, '\n').split('\n');
+        const extracted = extractChapterFootnoteDefinitions(part.content || '', part.sourcesLedger);
+        const chapterBody = extracted.extractedCount > 0 ? extracted.cleanedContent : (part.content || '');
         const out: string[] = [];
-        let i = 0;
-        while (i < lines.length) {
-          const t = lines[i].trim();
-          if (!t) { i += 1; continue; }
-          if (t.startsWith('|') && t.endsWith('|') && i + 1 < lines.length && /^\|[\s\-:|]+\|$/.test(lines[i + 1].trim())) {
-            const tblLines: string[] = [];
-            while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
-              tblLines.push(lines[i].trim());
-              i += 1;
+        for (const block of parseMarkdownBlocks(chapterBody)) {
+          switch (block.kind) {
+            case 'table': {
+              const colSpec = block.rows[0].map(() => 'c').join(' | ');
+              const bodyRows = block.rows
+                .map((row, rIdx) => {
+                  const renderedCells = row.map((c) => (rIdx === 0 ? `\\textbf{${renderInlineTex(c, extracted.definitions)}}` : renderInlineTex(c, extracted.definitions)));
+                  return `  ${renderedCells.join(' & ')} \\\\${rIdx === 0 ? '\n  \\hline' : ''}`;
+                })
+                .join('\n');
+              out.push(
+                `\\begin{table}[htbp]\n\\centering\n\\begin{tabular}{| ${colSpec} |}\n  \\hline\n${bodyRows}\n  \\hline\n\\end{tabular}\n\\end{table}`
+              );
+              break;
             }
-            const parsedRows = tblLines
-              .filter((_, idx) => idx !== 1)
-              .map((r) => r.slice(1, -1).split('|').map((c) => esc(c.trim())));
-            if (parsedRows.length >= 2) {
-              const colSpec = parsedRows[0].map(() => 'c').join(' ');
-              const bodyRows = parsedRows.map((r, rIdx) => `  ${r.join(' & ')} \\\\${rIdx === 0 ? '\n  \\hline' : ''}`).join('\n');
-              out.push(`\\begin{table}[htbp]\n\\centering\n\\begin{tabular}{${colSpec}}\n  \\hline\n${bodyRows}\n  \\hline\n\\end{tabular}\n\\end{table}`);
+            case 'heading': {
+              const cmd =
+                block.level === 4
+                  ? 'paragraph'
+                  : block.level === 3
+                    ? 'subsubsection*'
+                    : block.level === 2
+                      ? 'subsection*'
+                      : 'section*';
+              out.push(`\\${cmd}{${renderInlineTex(block.text, extracted.definitions)}}`);
+              break;
             }
-            continue;
+            case 'hr':
+              out.push('\\par\\noindent\\rule{\\textwidth}{0.4pt}\\par');
+              break;
+            case 'blockquote':
+              out.push(`\\begin{quote}\n${block.lines.map((l) => `  ${renderInlineTex(l, extracted.definitions)}`).join(' \\\\\n')}\n\\end{quote}`);
+              break;
+            case 'unordered-list':
+              out.push(`\\begin{itemize}\n${block.items.map((item) => `  \\item ${renderInlineTex(item, extracted.definitions)}`).join('\n')}\n\\end{itemize}`);
+              break;
+            case 'ordered-list':
+              out.push(`\\begin{enumerate}\n${block.items.map((item) => `  \\item ${renderInlineTex(item.text, extracted.definitions)}`).join('\n')}\n\\end{enumerate}`);
+              break;
+            case 'codeblock':
+              out.push(`\\begin{verbatim}\n${block.code.replace(/\\end\{verbatim\}/g, '')}\n\\end{verbatim}`);
+              break;
+            default:
+              out.push(renderInlineTex(block.text, extracted.definitions));
           }
-          if (t.startsWith('#### ')) out.push(`\\paragraph{${esc(t.slice(5))}}`);
-          else if (t.startsWith('### ')) out.push(`\\subsubsection*{${esc(t.slice(4))}}`);
-          else if (t.startsWith('## ')) out.push(`\\subsection*{${esc(t.slice(3))}}`);
-          else if (t.startsWith('# ')) out.push(`\\section*{${esc(t.slice(2))}}`);
-          else out.push(esc(t.replace(/\*\*/g, '')));
-          i += 1;
         }
         return `\\chapter{${esc(part.title)}}\n${out.join('\n\n')}`;
       })
@@ -153,19 +205,38 @@ export class AcademicPublishingExportService {
       ? `\\chapter*{لیستی سەرچاوەکان و ژێدەرەکان}\n\\addcontentsline{toc}{chapter}{لیستی سەرچاوەکان و ژێدەرەکان}\n\\begin{enumerate}\n${sources.map((s) => `  \\item ${esc(s)}`).join('\n')}\n\\end{enumerate}`
       : '';
 
+    const tpl = resolveUniversityTemplate(input.universityTemplateId || input.universityName);
+    const fontCmd = tpl.fontFamily || 'Vazirmatn';
+    const uniDisplay = input.universityName || tpl.nameKu;
     return [
-      '% Compile with XeLaTeX (Overleaf -> Compiler: XeLaTeX)',
+      `% Compile with XeLaTeX (${tpl.id} university preset)`,
       '\\documentclass[12pt,a4paper]{report}',
       '\\usepackage{fontspec}',
       '\\usepackage{polyglossia}',
       '\\setmainlanguage{arabic}',
       '\\setotherlanguage{english}',
-      '\\newfontfamily\\arabicfont[Script=Arabic]{Vazirmatn}',
-      '\\usepackage[margin=2.5cm]{geometry}',
+      `\\newfontfamily\\arabicfont[Script=Arabic]{${fontCmd}}`,
+      `\\usepackage[top=${tpl.marginCm.top}cm,bottom=${tpl.marginCm.bottom}cm,right=${tpl.marginCm.right}cm,left=${tpl.marginCm.left}cm]{geometry}`,
+      '\\usepackage{array}',
+      '\\usepackage{booktabs}',
       '\\usepackage{setspace}',
+      '\\usepackage{fancyhdr}',
+      '\\pagestyle{fancy}',
+      '\\fancyhf{}',
+      `\\fancyhead[R]{\\small\\textit{${esc(input.projectTitle || 'تێزی زانستی')}}}`,
+      `\\fancyhead[L]{\\small ${esc(uniDisplay)}}`,
+      '\\fancyfoot[C]{\\thepage}',
+      '\\usepackage[hidelinks]{hyperref}',
+      '\\hypersetup{unicode=true}',
+      '\\renewcommand{\\contentsname}{پێڕستی بابەتەکان}',
+      '\\renewcommand{\\chaptername}{بەشی}',
+      '\\renewcommand{\\tablename}{خشتەی}',
+      '\\renewcommand{\\figurename}{شێوەی}',
+      '\\renewcommand{\\abstractname}{پوختەی توێژینەوە}',
       '\\onehalfspacing',
-      `\\title{${esc(input.projectTitle || 'تێزی زانستی')}}`,
-      `\\author{${esc(input.researcherName || 'توێژەر')}}`,
+      '\\sloppy',
+      `\\title{\\small ${esc(tpl.headerBannerKu)}\\\\[1em]\\Large\\textbf{${esc(uniDisplay)}}\\\\[1.5em]\\Huge\\textbf{${esc(input.projectTitle || 'تێزی زانستی')}}}`,
+      `\\author{${esc(input.researcherName || 'توێژەر')}${input.supervisorName ? ` \\\\ \\small سەرپەرشتیار: ${esc(input.supervisorName)}` : ''}}`,
       `\\date{${esc(input.publishYear || '٢٠٢٦')}}`,
       '\\begin{document}',
       input.coverPageMode ? '\\maketitle\n\\clearpage' : '',
@@ -180,13 +251,15 @@ export class AcademicPublishingExportService {
   buildAcademicMarkdown(input: RealDocxExportInput): string {
     const written = input.parts.filter((p) => (p.content || '').trim().length > 0);
     const sources = this.collectUniqueSources(written);
+    const tpl = resolveUniversityTemplate(input.universityTemplateId || input.universityName);
     const frontMatter = [
       '---',
       `title: "${(input.projectTitle || 'تێزی زانستی').replace(/"/g, '\\"')}"`,
       `subject: "${(input.subject || '').replace(/"/g, '\\"')}"`,
       `writingType: "${(input.writingType || '').replace(/"/g, '\\"')}"`,
       `academicLevel: "${(input.academicLevel || '').replace(/"/g, '\\"')}"`,
-      `university: "${(input.universityName || '').replace(/"/g, '\\"')}"`,
+      `universityTemplate: "${tpl.id}"`,
+      `university: "${(input.universityName || tpl.nameKu).replace(/"/g, '\\"')}"`,
       `researcher: "${(input.researcherName || '').replace(/"/g, '\\"')}"`,
       `supervisor: "${(input.supervisorName || '').replace(/"/g, '\\"')}"`,
       `year: "${(input.publishYear || '٢٠٢٦').replace(/"/g, '\\"')}"`,
@@ -196,7 +269,21 @@ export class AcademicPublishingExportService {
       ''
     ].join('\n');
 
-    const toc = ['## پێڕستی بەشەکان', ...written.map((p, i) => `${i + 1}. ${p.title}`), ''].join('\n');
+    const tocLines: string[] = ['## پێڕستی بەشەکان'];
+    written.forEach((p, i) => {
+      tocLines.push(`${i + 1}. **${p.title}**`);
+      const extracted = (p.content || '')
+        .split('\n')
+        .map((l) => l.trim().match(/^#{2,3}\s+(.+)$/)?.[1]?.replace(/\*\*/g, '').trim() || '')
+        .filter((h) => h && !/^(?:پەراوێزەکانی ئەم بەشە|لیستی سەرچاوە|سەرچاوە بەکارهاتووەکان|References|Bibliography)/i.test(h))
+        .slice(0, 8);
+      const subs = extracted.length > 0
+        ? extracted
+        : (p.subBranches || []).map((b, j) => `${p.id}.${j + 1} ${b.replace(/^[\d٠-٩]+(?:\.[\d٠-٩]+)*\s*[-–:.]?\s*/, '').trim()}`);
+      for (const sub of subs) tocLines.push(`   - ${sub}`);
+    });
+    tocLines.push('');
+    const toc = tocLines.join('\n');
     const body = written.map((p) => `# ${p.title}\n\n${p.content.trim()}`).join('\n\n---\n\n');
     const bib = sources.length
       ? `\n\n---\n\n# لیستی سەرچاوەکان و ژێدەرەکان\n\n${sources.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n`
@@ -251,15 +338,17 @@ export class AcademicPublishingExportService {
         : 'هیچ سەرچاوەیەک لە تۆماری سەرچاوەکاندا تۆمار نەکراوە.'
     });
 
-    // 4. Kurdish Sorani orthographic hygiene (Arabic Yeh/Alef Maksura/Kaf check)
-    const strayArabicChars = (allText.match(/[يكى]/g) || []).length;
+    // 4. Kurdish Sorani orthographic & academic grammar hygiene
+    const strayArabicChars = (allText.match(/[يكىةھ]/g) || []).length;
+    const grammarSpellingHits = (allText.match(/\b(?:ئەکات|ئەبێت|ئەبێ|ئەکرێت|نیە|لەگەل|زور|حكومەت|حکومەت|بۆچون|پیویست)\b|بە\s+پێی|لە\s+سەر|لە\s+گەڵ|من لەم توێژینەوەدا/g) || []).length;
+    const totalOrthographyIssues = strayArabicChars + grammarSpellingHits;
     checks.push({
       id: 'orthography',
-      label: 'خاوێنیی ڕێنووسی سۆرانی',
-      status: strayArabicChars === 0 ? 'pass' : strayArabicChars <= 10 ? 'warn' : 'fail',
-      detail: strayArabicChars === 0
-        ? 'هیچ پیتێکی عەرەبیی تێکەڵ (ي / ك / ى) لە دەقەکەدا نییە.'
-        : `${strayArabicChars} پیتی عەرەبیی تێکەڵ (ي / ك / ى) دۆزرایەوە؛ پێشنیار دەکرێت پاک بکرێتەوە.`
+      label: 'خاوێنیی ڕێنووس و ڕێزمانی سۆرانی',
+      status: totalOrthographyIssues === 0 ? 'pass' : totalOrthographyIssues <= 10 ? 'warn' : 'fail',
+      detail: totalOrthographyIssues === 0
+        ? 'ڕێنووس و ڕێزمانی سۆرانیی دەستنووس پاکە (بێ پیتی تێکەڵ یان هەڵەی باو).'
+        : `${strayArabicChars} پیتی عەرەبیی تێکەڵ و ${grammarSpellingHits} هەڵەی ڕێنووس/ڕێزمان دۆزرایەوە؛ دوگمەی پشکنین و چاکسازیی سۆرانی بەکاربهێنە.`
     });
 
     // 5. Locked terminology coverage
@@ -281,6 +370,15 @@ export class AcademicPublishingExportService {
       detail: hasMeta
         ? 'ناونیشان، ناوی زانکۆ و ناوی توێژەر ئامادەن بۆ پەڕەی بەرگ.'
         : 'تکایە ناوی توێژەر و سەرپەرشتیار لە بەشی بەرگی تێزدا تەواو بکە.'
+    });
+
+    // 7. Citation & footnote integrity pre-flight gate
+    const citationAudit = auditManuscriptCitationIntegrity(written);
+    checks.push({
+      id: 'citation_integrity',
+      label: 'سەلامەتیی پەراوێز و بەستنەوەی سەرچاوە',
+      status: citationAudit.status,
+      detail: citationAudit.detail,
     });
 
     const passedCount = checks.filter((c) => c.status === 'pass').length;

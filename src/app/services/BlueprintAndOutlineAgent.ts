@@ -248,9 +248,9 @@ function calibrateBlueprintWordCounts(
 ): void {
   const { introWords, conclusionWords, coreChaptersCount, sectionsPerChapter, subSectionsPerSection, totalWords } = profile.structure;
   const remainingCoreWords = totalWords - introWords - conclusionWords;
-  const wordsPerCoreChapter = Math.round(remainingCoreWords / Math.max(1, coreChaptersCount));
-  const wordsPerSection = Math.round(wordsPerCoreChapter / Math.max(1, sectionsPerChapter));
-  const wordsPerSubSection = Math.round(wordsPerSection / Math.max(1, subSectionsPerSection));
+  const actualCoreCount = blueprint.chapters.filter((ch) => ch.chapterType === 'core').length;
+  const effectiveCoreCount = Math.max(1, actualCoreCount || coreChaptersCount);
+  const wordsPerCoreChapter = Math.round(remainingCoreWords / effectiveCoreCount);
 
   blueprint.chapters.forEach(ch => {
     if (ch.chapterType === 'intro') {
@@ -262,11 +262,15 @@ function calibrateBlueprintWordCounts(
     }
 
     if (Array.isArray(ch.sections)) {
+      const secCount = Math.max(1, ch.sections.length || sectionsPerChapter);
+      const wordsPerSection = Math.round(ch.targetWords / secCount);
       ch.sections.forEach(sec => {
-        sec.targetWords = ch.chapterType === 'core' ? wordsPerSection : Math.round(ch.targetWords / Math.max(1, ch.sections.length));
+        sec.targetWords = wordsPerSection;
         if (Array.isArray(sec.subSections)) {
+          const subCount = Math.max(1, sec.subSections.length || subSectionsPerSection);
+          const wordsPerSub = Math.round(sec.targetWords / subCount);
           sec.subSections.forEach(sub => {
-            sub.targetWords = ch.chapterType === 'core' ? wordsPerSubSection : Math.round(sec.targetWords / Math.max(1, sec.subSections.length));
+            sub.targetWords = wordsPerSub;
           });
         }
       });

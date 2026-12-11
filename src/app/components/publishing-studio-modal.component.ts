@@ -1,12 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import type { PublicationReadinessReport } from '../services/academic-publishing-export.service';
+import type { RealDocxExportInput } from '../services/real-docx-exporter.service';
+import { LiveA4ManuscriptPreviewComponent } from './live-a4-manuscript-preview.component';
 
-export type PublishingExportFormat = 'word' | 'pdf' | 'latex' | 'bibtex' | 'ris' | 'markdown' | 'bundle' | 'glossary_csv';
+export type PublishingExportFormat = 'word' | 'pdf' | 'latex' | 'xelatex_pdf' | 'bibtex' | 'ris' | 'markdown' | 'bundle' | 'glossary_csv';
 
 @Component({
   selector: 'app-publishing-studio-modal',
-  imports: [CommonModule],
+  imports: [CommonModule, LiveA4ManuscriptPreviewComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div dir="rtl" role="dialog" aria-modal="true" aria-label="ستۆدیۆی چاپ و بڵاوکردنەوەی ئەکادیمی"
@@ -20,13 +22,40 @@ export type PublishingExportFormat = 'word' | 'pdf' | 'latex' | 'bibtex' | 'ris'
             </h3>
             <p class="text-xs text-slate-400 mt-0.5 truncate">{{ projectTitle() || 'تێزی زانستی' }}</p>
           </div>
-          <button type="button" (click)="closeModal.emit()" aria-label="داخستنی ستۆدیۆی چاپ"
-                  class="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 cursor-pointer">
-            داخستن ✕
-          </button>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <div role="tablist" aria-label="بەشەکانی ستۆدیۆی چاپ"
+                 class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+              <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'export'"
+                      (click)="activeTab.set('export')"
+                      class="min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer"
+                      [class.bg-emerald-600]="activeTab() === 'export'"
+                      [class.text-white]="activeTab() === 'export'"
+                      [class.text-slate-300]="activeTab() !== 'export'">
+                ئامادەکردن و هەناردە
+              </button>
+              <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'preview'"
+                      (click)="activeTab.set('preview')"
+                      class="min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition cursor-pointer"
+                      [class.bg-amber-600]="activeTab() === 'preview'"
+                      [class.text-white]="activeTab() === 'preview'"
+                      [class.text-slate-300]="activeTab() !== 'preview'">
+                <span class="material-icons text-sm">preview</span>
+                <span>پێشبینینی لاپەڕەی A4</span>
+              </button>
+            </div>
+            <button type="button" (click)="closeModal.emit()" aria-label="داخستنی ستۆدیۆی چاپ"
+                    class="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 cursor-pointer">
+              داخستن ✕
+            </button>
+          </div>
         </div>
 
         <div class="overflow-y-auto flex-1 space-y-5 pr-0.5">
+          @if (activeTab() === 'preview') {
+            @if (exportPreviewInput(); as previewData) {
+              <app-live-a4-manuscript-preview [exportInput]="previewData" />
+            }
+          } @else {
           <!-- Deterministic Readiness Summary Strip -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
             <div class="p-3 rounded-2xl bg-slate-950 border border-slate-800">
@@ -134,6 +163,15 @@ export type PublishingExportFormat = 'word' | 'pdf' | 'latex' | 'bibtex' | 'ris'
                 </div>
               </button>
 
+              <button type="button" (click)="exportRequested.emit('xelatex_pdf')" [disabled]="report().writtenPartsCount === 0"
+                      class="min-h-[64px] p-3.5 rounded-2xl bg-indigo-700/20 hover:bg-indigo-700/40 disabled:opacity-40 border border-indigo-500/40 text-right flex items-center gap-3 transition cursor-pointer">
+                <span class="material-icons text-indigo-300 text-2xl shrink-0">local_printshop</span>
+                <div>
+                  <div class="text-xs font-black text-white">کۆمپایلی PDF بە XeLaTeX</div>
+                  <div class="text-[10.5px] text-slate-300">کۆمپایلی ڕاژەکار (لە Docker) یان چاپی RTL</div>
+                </div>
+              </button>
+
               <button type="button" (click)="exportRequested.emit('bibtex')" [disabled]="report().uniqueSourcesCount === 0"
                       class="min-h-[64px] p-3.5 rounded-2xl bg-amber-700/20 hover:bg-amber-700/40 disabled:opacity-40 border border-amber-500/40 text-right flex items-center gap-3 transition cursor-pointer">
                 <span class="material-icons text-amber-300 text-2xl shrink-0">format_quote</span>
@@ -183,6 +221,7 @@ export type PublishingExportFormat = 'word' | 'pdf' | 'latex' | 'bibtex' | 'ris'
               </button>
             </div>
           </div>
+          }
         </div>
       </div>
     </div>
@@ -191,10 +230,12 @@ export type PublishingExportFormat = 'word' | 'pdf' | 'latex' | 'bibtex' | 'ris'
 export class PublishingStudioModalComponent {
   projectTitle = input<string>('');
   report = input.required<PublicationReadinessReport>();
+  exportPreviewInput = input<RealDocxExportInput | null>(null);
   exportRequested = output<PublishingExportFormat>();
   sanitizeOrthographyRequested = output<void>();
   closeModal = output<void>();
 
+  readonly activeTab = signal<'export' | 'preview'>('export');
   readonly orthographyNeedsFix = computed(() => {
     const check = this.report().checks.find((c) => c.id === 'orthography');
     return Boolean(check && check.status !== 'pass');

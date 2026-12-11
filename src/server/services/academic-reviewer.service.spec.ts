@@ -1,7 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AcademicReviewerService } from './academic-reviewer.service';
 
 describe('academic reviewer result honesty', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('does not fabricate a zero score or verdict when the model is unavailable', async () => {
     const service = new AcademicReviewerService();
     const getClient = () => ({
